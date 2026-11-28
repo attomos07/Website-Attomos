@@ -13,6 +13,7 @@ package handlers
 //   3. Webhooks: cuándo llegó el último aviso de Meta a Attomos para este
 //      agente (desde que arrancó Attomos).
 //   4. Bot: el OrbitalBot responde en su servidor (/health).
+//      Con ?log=1 se agregan las últimas líneas del log del bot.
 // Y regresa qué hacer en cada caso que falle.
 //
 // Además, al guardar credenciales (SaveMetaCredentials) se suscribe la WABA
@@ -264,6 +265,17 @@ echo "== últimas líneas del log:"; tail -n 40 /var/log/orbital-bot-%[1]d.log 2
 		}
 	}
 	out := gin.H{"agente": agent.ID, "todoBien": todo, "revisiones": checks}
+	// ?log=1 → últimas líneas del log del bot aunque responda bien.
+	if c.Query("log") == "1" && servidor == "" && agent.ServerIP != "" && agent.ServerPassword != "" {
+		script := fmt.Sprintf(`echo "== servicio: $(systemctl is-active orbital-bot-%[1]d)"
+echo "== AGENT_ID en el servidor: $(grep -h '^AGENT_ID=' /opt/orbital-bot-%[1]d/.env /root/orbital-bot-%[1]d/.env 2>/dev/null | head -1)"
+echo "== últimas líneas del log:"; tail -n 120 /var/log/orbital-bot-%[1]d.log 2>/dev/null || journalctl -u orbital-bot-%[1]d -n 120 --no-pager`, agent.ID)
+		if o, err := executeSSHCommand(agent.ServerIP, agent.ServerPassword, script); err == nil {
+			servidor = o
+		} else {
+			servidor = "No se pudo entrar por SSH: " + err.Error()
+		}
+	}
 	if servidor != "" {
 		out["servidor"] = strings.Split(strings.TrimSpace(servidor), "\n")
 	}
