@@ -256,19 +256,10 @@ func DeleteBranch(c *gin.Context) {
 }
 
 // ============================================================
-// syncAgentsWithBranch — DEPRECADO
-// Los agentes ya no duplican datos del negocio en su config.
-// La fuente de verdad es my_business_info via agents.branch_id.
-func syncAgentsWithBranch(_ uint, _ uint, _ BranchRequest) {}
-
-// syncAgentsWithBusiness — DEPRECADO
-func syncAgentsWithBusiness(_ uint, _ ProfileRequest) {}
-
-// ============================================================
 // Helpers
 // ============================================================
 
-func mapRequestToBranch(branch *models.MyBusinessInfo, req BranchRequest, user *models.User) {
+func mapRequestToBranch(branch *models.MyBusinessInfo, req BranchRequest, _ *models.User) {
 	branch.BusinessName = req.Business.Name
 	branch.BusinessType = req.Business.Type
 	branch.Description = req.Business.Description

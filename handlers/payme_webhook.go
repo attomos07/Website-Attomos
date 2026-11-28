@@ -156,7 +156,7 @@ type paymeStatementParams struct {
 
 // ── CheckPerformTransaction ────────────────────────────────────────────────────
 // Payme pregunta si puede crear la transacción (el pedido existe, monto correcto).
-func handleCheckPerformTransaction(c *gin.Context, branchID uint, req paymeRPCRequest) {
+func handleCheckPerformTransaction(c *gin.Context, _ uint, req paymeRPCRequest) {
 	var p paymeCheckPerformParams
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		writePaymeError(c, req.ID, http.StatusOK, paymeErrInternal, paymeErrorMsg("Parámetros inválidos", "Invalid params", "Noto'g'ri parametrlar"))

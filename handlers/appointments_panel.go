@@ -246,6 +246,9 @@ func citaCatalog(uid uint) ([]string, []string) {
 					add(&services, seenS, d)
 				}
 			}
+			if err := rs.Err(); err != nil {
+				log.Printf("⚠️ Error leyendo servicios de inventario: %v", err)
+			}
 			rs.Close()
 		}
 	}

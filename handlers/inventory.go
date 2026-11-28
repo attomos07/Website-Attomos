@@ -124,7 +124,7 @@ func invIsOptica(userID uint) bool {
 
 // invCanCost: quién ve y captura el precio de compra (costo). Hoy solo entra
 // el dueño, así que siempre puede. Cuando haya empleados, aquí se decide.
-func invCanCost(c *gin.Context) bool { return true }
+func invCanCost(_ *gin.Context) bool { return true }
 
 // invIsOwner: solo el dueño (no las cuentas del equipo) puede borrar de un
 // jalón: varios artículos, movimientos del kárdex y ver lo que se borró.

@@ -99,10 +99,11 @@ func WebhookProxy(c *gin.Context) {
 	}
 
 	// Log del body para debugging (solo para GET de verificación)
-	if c.Request.Method == "GET" {
+	switch c.Request.Method {
+	case "GET":
 		log.Printf("   📋 Verificación de webhook (GET)")
 		log.Printf("   🔑 Query params: %s", c.Request.URL.RawQuery)
-	} else if c.Request.Method == "POST" {
+	case "POST":
 		log.Printf("   📨 Mensaje entrante (POST)")
 		log.Printf("   📦 Body size: %d bytes", len(bodyBytes))
 	}

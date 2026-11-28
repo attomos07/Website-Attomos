@@ -154,9 +154,10 @@ func GetHistorial(c *gin.Context) {
 		}
 
 		entryT := "visita"
-		if appt.Status == models.AppointmentStatusCancelled {
+		switch appt.Status {
+		case models.AppointmentStatusCancelled:
 			entryT = "cancelada"
-		} else if appt.Status == models.AppointmentStatusPending || appt.Status == models.AppointmentStatusConfirmed {
+		case models.AppointmentStatusPending, models.AppointmentStatusConfirmed:
 			entryT = "cita"
 		}
 
@@ -255,9 +256,10 @@ func GetHistorialCliente(c *gin.Context) {
 			sheetURL = fmt.Sprintf("https://docs.google.com/spreadsheets/d/%s/edit", appt.SheetID)
 		}
 		entryT := "visita"
-		if appt.Status == models.AppointmentStatusCancelled {
+		switch appt.Status {
+		case models.AppointmentStatusCancelled:
 			entryT = "cancelada"
-		} else if appt.Status == models.AppointmentStatusPending || appt.Status == models.AppointmentStatusConfirmed {
+		case models.AppointmentStatusPending, models.AppointmentStatusConfirmed:
 			entryT = "cita"
 		}
 		response = append(response, HistorialResponse{

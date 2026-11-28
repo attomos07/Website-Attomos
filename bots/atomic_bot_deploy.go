@@ -980,41 +980,6 @@ func (s *AtomicBotDeployService) GetQRCodeFromLogs(agentID uint) (string, bool, 
 	return "", false, fmt.Errorf("esperando código QR del bot")
 }
 
-// extractQRFromLogs extrae el código QR de las líneas de log
-func extractQRFromLogs(lines []string) string {
-	var qrLines []string
-	inQRBlock := false
-
-	// Buscar de abajo hacia arriba (QR más reciente)
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := lines[i]
-
-		// Detectar caracteres de QR Unicode (█ ▄ ▀ ▌ y espacios)
-		if strings.ContainsAny(line, "█▄▀▌") {
-			if !inQRBlock {
-				inQRBlock = true
-				qrLines = []string{}
-			}
-			// Extraer solo la parte del QR (después de timestamp y nivel de log)
-			parts := strings.SplitN(line, "]", 2)
-			if len(parts) > 1 {
-				qrLines = append([]string{strings.TrimSpace(parts[1])}, qrLines...)
-			} else {
-				qrLines = append([]string{line}, qrLines...)
-			}
-		} else if inQRBlock {
-			// Ya terminó el bloque QR
-			break
-		}
-	}
-
-	if len(qrLines) > 0 {
-		return strings.Join(qrLines, "\n")
-	}
-
-	return ""
-}
-
 // executeCommand ejecuta comando SSH y retorna el output
 func (s *AtomicBotDeployService) executeCommand(cmd string) (string, error) {
 	session, err := s.sshClient.NewSession()

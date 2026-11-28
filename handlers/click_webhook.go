@@ -159,7 +159,7 @@ func handleClickPrepare(c *gin.Context, branchID uint, req clickRequest, amount 
 	})
 }
 
-func handleClickComplete(c *gin.Context, branchID uint, req clickRequest, amount float64) {
+func handleClickComplete(c *gin.Context, _ uint, req clickRequest, amount float64) {
 	var tx models.ClickPaymeTransaction
 	if err := config.DB.Where("provider = ? AND provider_trans_id = ?", "click", req.ClickTransID).First(&tx).Error; err != nil {
 		c.JSON(http.StatusOK, gin.H{

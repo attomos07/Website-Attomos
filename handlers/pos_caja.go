@@ -35,7 +35,7 @@ func mailService() *mailer.EmailService { return mailer.NewEmailService() }
 // cajaVeCalculado: quién ve "Calculado" y "Diferencia" (corte ciego para
 // los demás). Hoy solo entra el dueño, así que siempre. Cuando haya
 // empleados (cajero), aquí se decide.
-func cajaVeCalculado(c *gin.Context) bool { return true }
+func cajaVeCalculado(_ *gin.Context) bool { return true }
 
 func cajaFail(c *gin.Context, where string, err error, msg string) {
 	log.Printf("caja.%s: %v", where, err)
