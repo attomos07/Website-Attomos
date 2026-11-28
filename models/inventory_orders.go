@@ -311,6 +311,10 @@ func CreatePosPedido(userID uint, saleID int64) (*PosPedido, error) {
 		items = append(items, it)
 		total += imp
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 	if len(items) == 0 {
 		return nil, ErrPosPedidoSinProductos

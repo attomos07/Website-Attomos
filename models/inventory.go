@@ -1424,6 +1424,9 @@ func InvPhotoKeysOfItem(userID uint, itemID int64) []string {
 			keys = append(keys, k)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("⚠️ InvPhotoKeysOfItem: error leyendo fotos: %v", err)
+	}
 	return keys
 }
 
@@ -1846,6 +1849,9 @@ func ListInvItemsForBot(userID uint, limit int) ([]InvBotItem, error) {
 				out[i].PhotoKeys = append(out[i].PhotoKeys, key)
 			}
 		}
+	}
+	if err := prow.Err(); err != nil {
+		log.Printf("⚠️ Error leyendo fotos del catálogo: %v", err)
 	}
 	return out, nil
 }

@@ -47,13 +47,23 @@ func (s *EmailService) SendWithAttachments(to, bcc []string, subject, htmlBody s
 	}
 	boundary := fmt.Sprintf("attomos-%d", time.Now().UnixNano())
 	var b bytes.Buffer
-	b.WriteString("From: " + s.from + "\r\n")
-	b.WriteString("To: " + strings.Join(to, ", ") + "\r\n")
-	b.WriteString("Subject: " + mime.QEncoding.Encode("UTF-8", strings.ReplaceAll(subject, "\n", " ")) + "\r\n")
+	b.WriteString("From: ")
+	b.WriteString(s.from)
+	b.WriteString("\r\n")
+	b.WriteString("To: ")
+	b.WriteString(strings.Join(to, ", "))
+	b.WriteString("\r\n")
+	b.WriteString("Subject: ")
+	b.WriteString(mime.QEncoding.Encode("UTF-8", strings.ReplaceAll(subject, "\n", " ")))
+	b.WriteString("\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: multipart/mixed; boundary=\"" + boundary + "\"\r\n\r\n")
+	b.WriteString("Content-Type: multipart/mixed; boundary=\"")
+	b.WriteString(boundary)
+	b.WriteString("\"\r\n\r\n")
 
-	b.WriteString("--" + boundary + "\r\n")
+	b.WriteString("--")
+	b.WriteString(boundary)
+	b.WriteString("\r\n")
 	b.WriteString("Content-Type: text/html; charset=UTF-8\r\n")
 	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
 	writeB64(&b, []byte(htmlBody))
@@ -64,13 +74,23 @@ func (s *EmailService) SendWithAttachments(to, bcc []string, subject, htmlBody s
 			ctype = "application/octet-stream"
 		}
 		name := mime.QEncoding.Encode("UTF-8", strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(a.Name))
-		b.WriteString("--" + boundary + "\r\n")
-		b.WriteString("Content-Type: " + ctype + "; name=\"" + name + "\"\r\n")
-		b.WriteString("Content-Disposition: attachment; filename=\"" + name + "\"\r\n")
+		b.WriteString("--")
+		b.WriteString(boundary)
+		b.WriteString("\r\n")
+		b.WriteString("Content-Type: ")
+		b.WriteString(ctype)
+		b.WriteString("; name=\"")
+		b.WriteString(name)
+		b.WriteString("\"\r\n")
+		b.WriteString("Content-Disposition: attachment; filename=\"")
+		b.WriteString(name)
+		b.WriteString("\"\r\n")
 		b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
 		writeB64(&b, a.Data)
 	}
-	b.WriteString("--" + boundary + "--\r\n")
+	b.WriteString("--")
+	b.WriteString(boundary)
+	b.WriteString("--\r\n")
 
 	auth := smtp.PlainAuth("", s.username, s.password, s.host)
 	addr := fmt.Sprintf("%s:%s", s.host, s.port)
@@ -80,8 +100,10 @@ func (s *EmailService) SendWithAttachments(to, bcc []string, subject, htmlBody s
 func writeB64(b *bytes.Buffer, data []byte) {
 	enc := base64.StdEncoding.EncodeToString(data)
 	for len(enc) > 76 {
-		b.WriteString(enc[:76] + "\r\n")
+		b.WriteString(enc[:76])
+		b.WriteString("\r\n")
 		enc = enc[76:]
 	}
-	b.WriteString(enc + "\r\n")
+	b.WriteString(enc)
+	b.WriteString("\r\n")
 }

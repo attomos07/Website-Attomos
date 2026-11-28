@@ -11,6 +11,7 @@ package models
 
 import (
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -209,6 +210,9 @@ func listLabOrders(userID uint) ([]LabOrder, error) {
 				if rows.Scan(&id, &x.clave, &x.stock, &x.servicio) == nil {
 					inv[id] = x
 				}
+			}
+			if err := rows.Err(); err != nil {
+				log.Printf("⚠️ Error leyendo inventario de pedidos: %v", err)
 			}
 			rows.Close()
 		}

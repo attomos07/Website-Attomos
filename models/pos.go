@@ -1037,6 +1037,10 @@ func GetPosSale(userID uint, folio int64) (*PosSaleDetail, error) {
 		}
 		d.Productos = append(d.Productos, it)
 	}
+	if err := irows.Err(); err != nil {
+		irows.Close()
+		return nil, err
+	}
 	irows.Close()
 	var creditID sql.NullInt64
 	_ = db.QueryRow("SELECT id FROM pos_credits WHERE sale_id = ?", row.ID).Scan(&creditID)
@@ -1125,6 +1129,10 @@ func CancelPosSale(userID uint, folio int64, por, motivo string) error {
 			return err
 		}
 		items = append(items, b)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
 	}
 	rows.Close()
 	for _, b := range items {

@@ -24,6 +24,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"regexp"
 	"sort"
 	"strconv"
@@ -955,6 +956,9 @@ func applyClientNames(userID uint, list []*PatientSummary) {
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("⚠️ Error leyendo clientes de pacientes: %v", err)
+	}
 }
 
 // applyRevisionMonths: cada cuánto le toca la revisión (la de la cita
@@ -1539,6 +1543,9 @@ func ListVentasPendientesOrden(userID uint) ([]VentaPendienteOrden, error) {
 					}
 					v.Productos = append(v.Productos, d)
 				}
+			}
+			if err := rows.Err(); err != nil {
+				log.Printf("⚠️ Error leyendo productos del pedido: %v", err)
 			}
 			rows.Close()
 		}

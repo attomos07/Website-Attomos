@@ -365,7 +365,7 @@ func (h *HetznerService) CreateServer(serverName string, userID uint) (*ServerRe
 }
 
 // getCloudInitScript genera el script de inicialización del servidor individual (OrbitalBot)
-func (h *HetznerService) getCloudInitScript(userID uint) string {
+func (h *HetznerService) getCloudInitScript(_ uint) string {
 	return `#cloud-config
 
 chpasswd:
@@ -466,16 +466,6 @@ runcmd:
   - date >> /var/log/attomos/init.log
   - echo "[$(date)] COMPLETADO" >> /var/log/attomos/init.log
 `
-}
-
-// generateRandomString genera una cadena aleatoria
-func (h *HetznerService) generateRandomString(length int) string {
-	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	result := make([]byte, length)
-	for i := range result {
-		result[i] = charset[i%len(charset)]
-	}
-	return string(result)
 }
 
 // MonitorCloudInitLogs conecta por SSH y muestra los logs en tiempo real
