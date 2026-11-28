@@ -36,18 +36,14 @@ import (
 	"strings"
 	"time"
 
-	"attomos/config"
 	"attomos/models"
 
-	"attomos/bots"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go/logging"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/pkg/sftp"     // usado solo por uploadViaSFTP, que se deja sin llamar (legacy) por si algo más del paquete lo referencia
-	"golang.org/x/crypto/ssh" // idem
 )
 
 // getBucketClient arma el cliente S3 apuntando al bucket de Railway a
@@ -122,18 +118,6 @@ func getBucketClient() (*s3.Client, string, error) {
 	})
 
 	return client, bucket, nil
-}
-
-// firstNonEmptyEnv: ya NO se usa en getBucketClient (que ahora toma el set
-// completo de un solo estilo para evitar mezclar credenciales — ver arriba).
-// Se deja por si sirve para otra cosa; bórrala si no la necesitas.
-func firstNonEmptyEnv(names ...string) string {
-	for _, n := range names {
-		if v := os.Getenv(n); v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // uploadToBucket sube el archivo al bucket bajo la key indicada.
@@ -231,9 +215,10 @@ func UploadServiceImage(c *gin.Context) {
 
 	// Nombre único para el archivo
 	prefix := "svc"
-	if imageType == "logo" {
+	switch imageType {
+	case "logo":
 		prefix = "logo"
-	} else if imageType == "banner" {
+	case "banner":
 		prefix = "banner"
 	}
 	filename := fmt.Sprintf("%s_%s_%d%s", prefix, uuid.New().String()[:8], time.Now().Unix(), ext)
@@ -251,68 +236,6 @@ func UploadServiceImage(c *gin.Context) {
 	publicURL := bucketPublicURL(key)
 	log.Printf("✅ [Upload] user=%d branch=%s → %s", user.ID, branchIDStr, publicURL)
 	c.JSON(http.StatusOK, gin.H{"url": publicURL})
-}
-
-// resolveGlobalServer, uploadViaSFTP: se dejan tal cual (ya NO se usan para
-// imágenes) por si otro archivo del paquete handlers los sigue usando para
-// el deploy/hosting real del bot en Hetzner, que es un asunto aparte del
-// almacenamiento de archivos.
-
-// resolveGlobalServer devuelve el servidor global listo para subir imágenes.
-// Si existe y está ready → lo devuelve de inmediato.
-// Si no existe o está inicializando → lo crea (o espera) de forma bloqueante.
-// Timeout máximo: 35 minutos (el cloud-init del servidor tarda ~25-30 min).
-func resolveGlobalServer() (*models.GlobalServer, error) {
-	// Intento rápido: ¿ya hay uno listo?
-	var existing models.GlobalServer
-	if err := config.DB.
-		Where("purpose = ? AND status = ?", "atomic-bots", "ready").
-		Order("current_agents ASC").
-		First(&existing).Error; err == nil {
-		return &existing, nil
-	}
-
-	// No hay ninguno listo → delegar al manager (crea si hace falta) y esperar
-	log.Printf("⏳ [Upload] Servidor global no disponible — iniciando creación y espera bloqueante...")
-	return bots.GetGlobalServerManager().GetOrCreateReadyServer(35 * time.Minute)
-}
-
-// uploadViaSFTP conecta por SSH/SFTP, crea el directorio y sube el archivo en memoria.
-func uploadViaSFTP(serverIP, password, remotePath, remoteFile string, data []byte) error {
-	sshConfig := &ssh.ClientConfig{
-		User:            "root",
-		Auth:            []ssh.AuthMethod{ssh.Password(password)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         30 * time.Second,
-	}
-
-	sshClient, err := ssh.Dial("tcp", serverIP+":22", sshConfig)
-	if err != nil {
-		return fmt.Errorf("SSH %s: %w", serverIP, err)
-	}
-	defer sshClient.Close()
-
-	sftpClient, err := sftp.NewClient(sshClient)
-	if err != nil {
-		return fmt.Errorf("SFTP init: %w", err)
-	}
-	defer sftpClient.Close()
-
-	if err := sftpClient.MkdirAll(remotePath); err != nil {
-		return fmt.Errorf("mkdir %s: %w", remotePath, err)
-	}
-
-	f, err := sftpClient.Create(remoteFile)
-	if err != nil {
-		return fmt.Errorf("create %s: %w", remoteFile, err)
-	}
-	defer f.Close()
-
-	if _, err := f.Write(data); err != nil {
-		return fmt.Errorf("write: %w", err)
-	}
-
-	return nil
 }
 
 // validateServiceImageExt valida la extensión del archivo.
