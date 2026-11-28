@@ -15,7 +15,6 @@ import (
 
 	"attomos/auth"
 	"attomos/handlers/admin"
-	"attomos/handlers/comy"
 	"attomos/handlers/foundation"
 	"attomos/realtime"
 
@@ -238,23 +237,6 @@ func main() {
 	log.Println("✅ Webhook de la app de Meta configurado en: /webhook/meta-app")
 
 	// ============================================
-	// 🛒 COMY — Marketplace público (sin auth)
-	// ============================================
-	// Páginas HTML
-	router.GET("/comy", comy.GetNindaDirectory)
-	router.GET("/comy/map", comy.GetNindaMap)
-	router.GET("/comy/login", comy.GetNindaLogin)
-	router.GET("/comy/register", comy.GetNindaRegister)
-	router.GET("/comy/:branch_id", comy.GetNindaStore)
-	// API pública
-	router.GET("/api/comy/stores", comy.APIGetStores)
-	router.GET("/api/comy/stores/:branch_id", comy.APIGetStore)
-	router.GET("/api/comy/dishes", comy.APIGetDishes)
-	router.POST("/api/comy/checkout", comy.APICreateCheckout)
-	router.POST("/api/comy/confirm", comy.APIConfirmOrder)
-	log.Println("✅ Comy Marketplace configurado en: /comy")
-
-	// ============================================
 	// 🎓 ATTOMOS ACADEMY — Cursos de idiomas (público)
 	// ============================================
 	router.GET("/academy", func(c *gin.Context) {
@@ -439,7 +421,7 @@ func main() {
 		}
 
 		// ============================================
-		// 📦 INVENTARIO — sidebar → Inventario (Artículos, Departamentos,
+		// 📦 INVENTARIO — sidebar → Inventario (Artículos, Categorías,
 		// Ajustes, Movimientos). Mismas rutas que el panel de Avante.
 		// ============================================
 		inv := protected.Group("/inventario", handlers.LiveNotify("inventario"), handlers.ActivityTracker("inventario"))
@@ -457,6 +439,7 @@ func main() {
 			inv.POST("/departamentos", handlers.InvCreateDepartment)
 			inv.PUT("/departamentos/:id", handlers.InvRenameDepartment)
 			inv.DELETE("/departamentos/:id", handlers.InvDeleteDepartment)
+			inv.GET("/categorias", handlers.InvListCategories)
 			inv.POST("/categorias", handlers.InvCreateCategory)
 			inv.PUT("/categorias/:id", handlers.InvUpdateCategory)
 			inv.DELETE("/categorias/:id", handlers.InvDeleteCategory)
@@ -466,6 +449,9 @@ func main() {
 			inv.GET("/movimientos", handlers.InvListMovements)
 			// Solo ópticas
 			inv.GET("/tipos-armazon", handlers.InvFrameTypes)
+			inv.POST("/tipos-armazon", handlers.InvCreateFrameType)
+			inv.PUT("/tipos-armazon/:id", handlers.InvRenameFrameType)
+			inv.DELETE("/tipos-armazon/:id", handlers.InvDeleteFrameType)
 			inv.GET("/colores", handlers.InvListColors)
 			inv.POST("/colores", handlers.InvCreateColor)
 			inv.GET("/materiales", handlers.InvListMaterials)
@@ -830,7 +816,9 @@ func main() {
 		c.Redirect(302, "/inventory/articulos")
 	})
 	router.GET("/inventory/articulos", middleware.AuthRequired(), handlers.InventoryItemsPage)
-	router.GET("/inventory/departamentos", middleware.AuthRequired(), handlers.InventoryDepartmentsPage)
+	router.GET("/inventory/categorias", middleware.AuthRequired(), handlers.InventoryCategoriesPage)
+	// Ya no hay departamentos: el link viejo lleva a Categorías.
+	router.GET("/inventory/departamentos", func(c *gin.Context) { c.Redirect(301, "/inventory/categorias") })
 	router.GET("/inventory/ajustes", middleware.AuthRequired(), handlers.InventoryAdjustmentsPage)
 	router.GET("/inventory/movimientos", middleware.AuthRequired(), handlers.InventoryMovementsPage)
 	// Fotos de artículos (solo el dueño) y reporte público firmado de un ajuste.
@@ -967,7 +955,6 @@ func main() {
 	log.Println("║    • Auto-actualización cada 30 segundos                ║")
 	log.Println("║    • Webhook Proxy para Meta WhatsApp (OrbitalBot)      ║")
 	log.Println("║    • Páginas legales: Términos y Privacidad             ║")
-	log.Println("║    • 🛒 Comy Marketplace en: /comy                      ║")
 	log.Println("║    • 🍕 Orders en: /orders (giros de comida)            ║")
 	log.Println("║    • 🎓 Academy en: /academy                            ║")
 	log.Println("║    • 💰 Finance en: /finance                            ║")

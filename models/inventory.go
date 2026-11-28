@@ -75,8 +75,8 @@ type InventoryItemRecord struct {
 	ColoresExtra   string  `gorm:"size:120;not null;default:''"`
 	MicaTipo       string  `gorm:"size:12;not null;default:''"`
 	Materiales     string  `gorm:"size:160;not null;default:''"`
-	// Venta (pestaña "Venta" del artículo): cómo lo ofrecen el agente y Comy.
-	VentaOculta      bool       `gorm:"not null;default:false"` // true = el agente y Comy no lo ofrecen
+	// Venta (pestaña "Venta" del artículo): cómo lo ofrecen el agente y la página del negocio.
+	VentaOculta      bool       `gorm:"not null;default:false"` // true = el agente y la página no lo ofrecen
 	VentaTitulo      string     `gorm:"size:160;not null;default:''"`
 	VentaDescripcion string     `gorm:"size:1000;not null;default:''"`
 	VentaEtiqueta    string     `gorm:"size:40;not null;default:''"`
@@ -211,7 +211,7 @@ var (
 	ErrInvDeptDuplicate     = errors.New("ya existe un departamento con ese nombre")
 	ErrInvDeptInUse         = errors.New("el departamento tiene artículos")
 	ErrInvCatNotFound       = errors.New("categoría no encontrada")
-	ErrInvCatDuplicate      = errors.New("ya existe esa categoría en el departamento")
+	ErrInvCatDuplicate      = errors.New("ya existe esa categoría")
 	ErrInvCatInUse          = errors.New("la categoría tiene artículos")
 	ErrInvNotEnoughStock    = errors.New("no hay tantas piezas en existencia")
 	ErrInvAdjustmentMissing = errors.New("ajuste no encontrado")
@@ -228,7 +228,7 @@ const (
 	InvMovOut     = "salida"  // Ajustar → salida (merma, dañado…)
 	InvMovAdjust  = "ajuste"  // inventario físico / fijar existencia
 	InvMovSale    = "venta"   // venta del Punto de venta
-	InvMovOrder   = "pedido"  // pedido del bot, de Comy o del panel (Mis ventas)
+	InvMovOrder   = "pedido"  // pedido del bot, de la página del negocio o del panel (Mis ventas)
 )
 
 // MaxInvPhotos — fotos por artículo.
@@ -395,7 +395,7 @@ type InvItem struct {
 	ColoresExtra   []string `json:"colores_extra"`
 	MicaTipo       string   `json:"mica_tipo"`
 	Materiales     []string `json:"materiales"`
-	// Venta: lo que usan el agente y Comy (vacío = se usa la descripción).
+	// Venta: lo que usan el agente y la página del negocio (vacío = se usa la descripción).
 	VentaOculta      bool    `json:"venta_oculta"`
 	VentaTitulo      string  `json:"venta_titulo"`
 	VentaDescripcion string  `json:"venta_descripcion"`
@@ -1167,13 +1167,29 @@ func DeleteInvDepartment(userID uint, id int64) error {
 	return tx.Commit()
 }
 
+// CreateInvCategory — ya no se usan departamentos: si no viene uno, la
+// categoría queda en el departamento interno "SIN DEFINIR" (la columna
+// sigue en la BD porque la tabla la pide).
 func CreateInvCategory(userID uint, c InvCategory) (int64, error) {
-	ok, err := invDeptExists(userID, c.DepartamentoID)
-	if err != nil {
-		return 0, err
+	if c.DepartamentoID <= 0 {
+		dep, err := invInternalDepartment(userID)
+		if err != nil {
+			return 0, err
+		}
+		c.DepartamentoID = dep
+	} else {
+		ok, err := invDeptExists(userID, c.DepartamentoID)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, ErrInvDeptNotFound
+		}
 	}
-	if !ok {
-		return 0, ErrInvDeptNotFound
+	if dup, err := invCatNameUsed(userID, c.Nombre, 0); err != nil {
+		return 0, err
+	} else if dup {
+		return 0, ErrInvCatDuplicate
 	}
 	res, err := invDB().Exec("INSERT INTO inv_categorias (user_id, departamento_id, nombre, comision, created_at) VALUES (?, ?, ?, ?, ?)",
 		userID, c.DepartamentoID, c.Nombre, invRound2(c.Comision), invNow())
@@ -1186,23 +1202,75 @@ func CreateInvCategory(userID uint, c InvCategory) (int64, error) {
 	return res.LastInsertId()
 }
 
-// UpdateInvCategory cambia nombre, comisión o departamento. Si cambia de
-// departamento, sus artículos se mueven con ella.
+// invInternalDepartment: id del departamento "SIN DEFINIR" del negocio
+// (lo crea si no está). Ahí quedan las categorías nuevas.
+func invInternalDepartment(userID uint) (int64, error) {
+	db := invDB()
+	if _, err := db.Exec("INSERT IGNORE INTO inv_departamentos (user_id, nombre, created_at) VALUES (?, 'SIN DEFINIR', ?)", userID, invNow()); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := db.QueryRow("SELECT id FROM inv_departamentos WHERE user_id = ? AND nombre = 'SIN DEFINIR'", userID).Scan(&id)
+	return id, err
+}
+
+// invCatNameUsed: el negocio ya tiene otra categoría con ese nombre (en
+// cualquier departamento). Ahora las categorías son una sola lista.
+func invCatNameUsed(userID uint, nombre string, exceptID int64) (bool, error) {
+	var n int
+	err := invDB().QueryRow("SELECT COUNT(*) FROM inv_categorias WHERE user_id = ? AND nombre = ? AND id <> ?", userID, nombre, exceptID).Scan(&n)
+	return n > 0, err
+}
+
+// ListInvCategories — todas las categorías del negocio (una sola lista,
+// sin departamentos) con cuántos artículos tiene cada una.
+func ListInvCategories(userID uint) ([]InvCategory, error) {
+	rows, err := invDB().Query(`
+		SELECT c.id, c.departamento_id, c.nombre, c.comision,
+		       (SELECT COUNT(*) FROM inv_articulos i WHERE i.categoria_id = c.id)
+		FROM inv_categorias c WHERE c.user_id = ? ORDER BY c.nombre, c.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []InvCategory{}
+	for rows.Next() {
+		var c InvCategory
+		if err := rows.Scan(&c.ID, &c.DepartamentoID, &c.Nombre, &c.Comision, &c.Articulos); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// UpdateInvCategory cambia nombre o comisión. Si no viene departamento se
+// queda en el que ya tenía; si cambia, sus artículos se mueven con ella.
 func UpdateInvCategory(userID uint, c InvCategory) error {
-	ok, err := invDeptExists(userID, c.DepartamentoID)
+	db := invDB()
+	var cur int64
+	err := db.QueryRow("SELECT departamento_id FROM inv_categorias WHERE id = ? AND user_id = ?", c.ID, userID).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrInvCatNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return ErrInvDeptNotFound
+	if c.DepartamentoID <= 0 {
+		c.DepartamentoID = cur
+	} else if c.DepartamentoID != cur {
+		ok, err := invDeptExists(userID, c.DepartamentoID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrInvDeptNotFound
+		}
 	}
-	db := invDB()
-	var e int
-	if err := db.QueryRow("SELECT COUNT(*) FROM inv_categorias WHERE id = ? AND user_id = ?", c.ID, userID).Scan(&e); err != nil {
+	if dup, err := invCatNameUsed(userID, c.Nombre, c.ID); err != nil {
 		return err
-	}
-	if e == 0 {
-		return ErrInvCatNotFound
+	} else if dup {
+		return ErrInvCatDuplicate
 	}
 	tx, err := db.Begin()
 	if err != nil {
@@ -1525,6 +1593,138 @@ func ListInvFrameTypes(userID uint) ([]InvFrameType, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// InvFrameTypeCount — un tipo de armazón con cuántos artículos lo usan.
+type InvFrameTypeCount struct {
+	InvFrameType
+	Articulos int `json:"articulos"`
+}
+
+var (
+	ErrInvFrameTypeDuplicate = errors.New("ya existe ese tipo de armazón")
+	ErrInvFrameTypeNotFound  = errors.New("tipo de armazón no encontrado")
+	ErrInvFrameTypeInUse     = errors.New("hay artículos con ese tipo de armazón")
+	ErrInvFrameTypeLast      = errors.New("debe quedar al menos un tipo de armazón")
+)
+
+// ListInvFrameTypesWithCount — los tipos con su conteo de artículos.
+func ListInvFrameTypesWithCount(userID uint) ([]InvFrameTypeCount, error) {
+	tipos, err := ListInvFrameTypes(userID)
+	if err != nil {
+		return nil, err
+	}
+	cnt := map[string]int{}
+	rows, err := invDB().Query(`SELECT tipo_armazon, COUNT(*) FROM inv_articulos WHERE user_id = ? AND tipo_armazon <> '' GROUP BY tipo_armazon`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		var n int
+		if err := rows.Scan(&slug, &n); err != nil {
+			return nil, err
+		}
+		cnt[slug] = n
+	}
+	out := make([]InvFrameTypeCount, 0, len(tipos))
+	for _, t := range tipos {
+		out = append(out, InvFrameTypeCount{InvFrameType: t, Articulos: cnt[t.Slug]})
+	}
+	return out, rows.Err()
+}
+
+func invFrameTypeNameUsed(userID uint, nombre string, exceptID int64) (bool, error) {
+	var n int
+	err := invDB().QueryRow(`SELECT COUNT(*) FROM inv_tipos_armazon WHERE user_id = ? AND LOWER(nombre) = LOWER(?) AND id <> ?`, userID, nombre, exceptID).Scan(&n)
+	return n > 0, err
+}
+
+func getInvFrameType(userID uint, id int64) (*InvFrameType, error) {
+	var t InvFrameType
+	err := invDB().QueryRow(`SELECT id, slug, nombre, orden FROM inv_tipos_armazon WHERE id = ? AND user_id = ?`, id, userID).Scan(&t.ID, &t.Slug, &t.Nombre, &t.Orden)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrInvFrameTypeNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// CreateInvFrameType agrega un tipo al final. El slug (lo que guardan los
+// artículos) sale del nombre y no se repite.
+func CreateInvFrameType(userID uint, nombre string) (*InvFrameType, error) {
+	ensureOpticsSeed(userID, "inv_tipos_armazon")
+	if dup, err := invFrameTypeNameUsed(userID, nombre, 0); err != nil {
+		return nil, err
+	} else if dup {
+		return nil, ErrInvFrameTypeDuplicate
+	}
+	db := invDB()
+	base := Slugify(nombre)
+	if base == "" {
+		base = "tipo"
+	}
+	slug := base
+	for i := 2; InvFrameTypeExists(userID, slug); i++ {
+		slug = fmt.Sprintf("%s-%d", base, i)
+	}
+	var orden int
+	_ = db.QueryRow(`SELECT COALESCE(MAX(orden), 0) + 1 FROM inv_tipos_armazon WHERE user_id = ?`, userID).Scan(&orden)
+	res, err := db.Exec(`INSERT INTO inv_tipos_armazon (user_id, slug, nombre, orden) VALUES (?, ?, ?, ?)`, userID, slug, nombre, orden)
+	if isInvDuplicateKey(err) {
+		return nil, ErrInvFrameTypeDuplicate
+	}
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	return &InvFrameType{ID: id, Slug: slug, Nombre: nombre, Orden: orden}, nil
+}
+
+// RenameInvFrameType cambia el nombre (el slug no cambia).
+func RenameInvFrameType(userID uint, id int64, nombre string) (*InvFrameType, error) {
+	t, err := getInvFrameType(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if dup, err := invFrameTypeNameUsed(userID, nombre, id); err != nil {
+		return nil, err
+	} else if dup {
+		return nil, ErrInvFrameTypeDuplicate
+	}
+	if _, err := invDB().Exec(`UPDATE inv_tipos_armazon SET nombre = ? WHERE id = ? AND user_id = ?`, nombre, id, userID); err != nil {
+		return nil, err
+	}
+	t.Nombre = nombre
+	return t, nil
+}
+
+// DeleteInvFrameType borra un tipo que no usa ningún artículo (y que no
+// sea el último).
+func DeleteInvFrameType(userID uint, id int64) error {
+	t, err := getInvFrameType(userID, id)
+	if err != nil {
+		return err
+	}
+	db := invDB()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM inv_articulos WHERE user_id = ? AND tipo_armazon = ?`, userID, t.Slug).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%w (%d)", ErrInvFrameTypeInUse, n)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM inv_tipos_armazon WHERE user_id = ?`, userID).Scan(&n); err != nil {
+		return err
+	}
+	if n <= 1 {
+		return ErrInvFrameTypeLast
+	}
+	_, err = db.Exec(`DELETE FROM inv_tipos_armazon WHERE id = ? AND user_id = ?`, id, userID)
+	return err
 }
 
 // InvFrameTypeExists: ¿el negocio tiene ese tipo de armazón?

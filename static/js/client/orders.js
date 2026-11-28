@@ -868,7 +868,7 @@ function statusLabel(s) {
 }
 
 function sourceLabel(s) {
-    return { manual: t('hist_source_manual','Manual'), agent:'WhatsApp Bot', ninda:'Comy', pos:'Punto de venta' }[s] || s;
+    return { manual: t('hist_source_manual','Manual'), agent:'WhatsApp Bot', ninda:'Tienda en línea', pos:'Punto de venta' }[s] || s;
 }
 
 function escHtml(t) {

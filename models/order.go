@@ -37,7 +37,7 @@ type OrderSource string
 const (
 	OrderSourceManual OrderSource = "manual"      // Creado manualmente desde el panel
 	OrderSourceAgent  OrderSource = "agent"       // Creado por el bot de WhatsApp
-	OrderSourceNinda  OrderSource = "ninda"       // Creado desde el marketplace Ninda
+	OrderSourceNinda  OrderSource = "ninda"       // Pedidos viejos del marketplace (ya no existe)
 	OrderSourcePOS    OrderSource = "pos"         // Abierto por una venta del Punto de venta (clave de rastreo)
 	OrderSourceLab    OrderSource = "laboratorio" // Trabajo dado de alta en Laboratorio (ópticas)
 )
@@ -118,7 +118,7 @@ type Order struct {
 	TrackingCode string `gorm:"size:20;index" json:"trackingCode"`
 	// PosSaleID: venta del Punto de venta que abrió el pedido (ópticas).
 	PosSaleID *int64 `gorm:"index" json:"posSaleId,omitempty"`
-	// ExternalRef: referencia externa (sesión de Stripe de Comy) para no
+	// ExternalRef: referencia externa (sesión de Stripe) para no
 	// duplicar el pedido si la confirmación llega dos veces.
 	ExternalRef string `gorm:"size:255;index" json:"-"`
 	// StockApplied: ya se descontó del Inventario (y hay que regresarlo si

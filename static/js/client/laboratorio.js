@@ -835,7 +835,7 @@
 
   setView(view);
   loadOrders();
-  // Cada 20 s: así llegan solos los trabajos nuevos (ventas, bot, Comy) y
+  // Cada 20 s: así llegan solos los trabajos nuevos (ventas, bot, página del negocio) y
   // los cambios hechos desde Ventas o Mis ventas.
   setInterval(function () { if (!document.hidden && !dragId && !menuEl) loadOrders(); }, 20000);
   // Al instante: en cuanto alguien vende, hace la orden o mueve un paso.

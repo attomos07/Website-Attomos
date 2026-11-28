@@ -124,7 +124,6 @@ async function initBranchSelector() {
         if (data.activeBranch) {
             activeBranchId = data.activeBranch.id;
             loadBranchData(data.activeBranch);
-            updateNindaBanner(activeBranchId);
         } else if (data.defaultBranch) {
             activeBranchId = 0;
             loadBranchData(data.defaultBranch);
@@ -201,7 +200,6 @@ async function switchBranch(branchId) {
         activeBranchId = branchId;
         loadBranchData(data);
         renderBranchList();
-        updateNindaBanner(branchId);
 
         // Cerrar dropdown
         document.getElementById('branchDropdownWrapper').classList.remove('active');
@@ -1879,56 +1877,8 @@ function removeItem(btn, listId, hintId) {
 // ============================================
 function refreshInventoryTable() {}
 
-// ============================================
-// NINDA BANNER — estado de visibilidad
-// ============================================
-
-// Verifica si la sucursal activa tiene pagos configurados
-// y actualiza el banner correspondiente.
-async function updateNindaBanner(branchId) {
-    const banner      = document.getElementById('nindaBanner');
-    const noPay       = document.getElementById('nindaBannerNoPay');
-    const active      = document.getElementById('nindaBannerActive');
-    const storeLink   = document.getElementById('nindaStoreLink');
-
-    if (!banner || !branchId) return;
-
-    try {
-        const res = await fetch(`/api/payment-config/${branchId}`, {
-            credentials: 'include'
-        });
-
-        if (!res.ok) throw new Error('Error obteniendo config de pagos');
-
-        const data = await res.json();
-
-        const hasPayments = data.speiEnabled || (data.stripeEnabled && data.stripeChargesEnabled);
-
-        // Mostrar el banner correcto
-        banner.style.display = 'block';
-
-        if (hasPayments) {
-            noPay.style.display  = 'none';
-            active.style.display = 'flex';
-            if (storeLink) {
-                storeLink.href = `/comy/${branchId}`;
-            }
-        } else {
-            noPay.style.display  = 'flex';
-            active.style.display = 'none';
-        }
-
-    } catch (e) {
-        // Si no hay config aún (404/error) → mostrar banner de advertencia
-        banner.style.display = 'block';
-        noPay.style.display  = 'flex';
-        active.style.display = 'none';
-        console.warn('[Ninda] No se pudo cargar config de pagos:', e.message);
-    }
-}
-
 // ============================================================
-// BRAND IMAGES — Logo y Banner para Ninda
+// BRAND IMAGES — Logo y portada de la página del negocio
 // ============================================================
 
 function initBrandImages() {
@@ -3403,21 +3353,6 @@ function setText(id, val) {
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
-})();
-
-// ============================================================================
-// Ninda ahora es Comy: los textos traducidos todavía pueden traer "Ninda",
-// así que se corrige al vuelo dentro del banner y en las ayudas de imágenes.
-// ============================================================================
-(function () {
-    const sel = '#nindaBanner [data-translate], [data-translate="mybiz_banner_ninda"], [data-translate="mybiz_banner_hint"], [data-translate="mybiz_logo_hint"]';
-    function fix(el) {
-        if (!el.children.length && /Ninda/.test(el.textContent)) el.textContent = el.textContent.replace(/Ninda/g, 'Comy');
-    }
-    document.querySelectorAll(sel).forEach((el) => {
-        fix(el);
-        new MutationObserver(() => fix(el)).observe(el, { childList: true, characterData: true, subtree: true });
-    });
 })();
 
 // ============================================

@@ -654,9 +654,9 @@ window.InvLabels = window.InvLabels || (function () {
 
   var PAGE = 60;
   var UNIDADES = ['PZA', 'PAR', 'CAJA', 'PAQ', 'JGO', 'KIT', 'ML', 'SERV'];
-  var items = [], deps = [], byId = {};
+  var items = [], cats = [], byId = {};
   var filtered = [], page = 1, selectedId = null;
-  var f = { q: '', dep: '', cat: '', estado: '' };
+  var f = { q: '', cat: '', estado: '' };
   var loading = false;
   // Eliminar varios de un jalón (solo admin): ids marcados.
   var canBulk = !!$('artSelAll'), delSel = {};
@@ -681,7 +681,7 @@ window.InvLabels = window.InvLabels || (function () {
     if (!silent) $('invBody').classList.add('is-loading');
     return I.api('/api/inventario/articulos').then(function (d) {
       items = d.items || [];
-      deps = d.departamentos || [];
+      cats = flatCats(d.departamentos);
       byId = {};
       items.forEach(function (a) { byId[a.id] = a; });
       if (!keepSelection || !byId[selectedId]) selectedId = null;
@@ -720,24 +720,16 @@ window.InvLabels = window.InvLabels || (function () {
   }
 
   /* ---------- filtros ---------- */
-  var depSel = I.select($('fDepartamento'), { placeholder: 'Todos los departamentos', onChange: function (v) { f.dep = v; f.cat = ''; buildCatFilter(); apply(); } });
+  // Ya no se usan departamentos: las categorías son una sola lista.
+  function flatCats(deps) {
+    var out = [];
+    (deps || []).forEach(function (d) { (d.categorias || []).forEach(function (c) { out.push(c); }); });
+    return out.sort(function (x, y) { return x.nombre.localeCompare(y.nombre, 'es'); });
+  }
   var catSel = I.select($('fCategoria'), { placeholder: 'Todas las categorías', onChange: function (v) { f.cat = v; apply(); } });
   function buildFilterSelects() {
-    depSel.setOptions([{ value: '', label: 'Todos los departamentos' }].concat(deps.map(function (d) {
-      return { value: String(d.id), label: d.nombre, hint: d.articulos + (d.articulos === 1 ? ' artículo' : ' artículos') };
-    })));
-    if (f.dep && !deps.some(function (d) { return String(d.id) === f.dep; })) f.dep = '';
-    depSel.set(f.dep, true);
-    buildCatFilter();
-  }
-  function buildCatFilter() {
-    var dep = deps.filter(function (d) { return String(d.id) === f.dep; })[0];
-    var cats = [];
-    (dep ? [dep] : deps).forEach(function (d) {
-      d.categorias.forEach(function (c) { cats.push({ id: c.id, nombre: c.nombre, articulos: c.articulos, dep: d.nombre }); });
-    });
     catSel.setOptions([{ value: '', label: 'Todas las categorías' }].concat(cats.map(function (c) {
-      return { value: String(c.id), label: c.nombre, hint: dep ? c.articulos + ' art.' : c.dep };
+      return { value: String(c.id), label: c.nombre, hint: c.articulos + (c.articulos === 1 ? ' artículo' : ' artículos') };
     })));
     if (f.cat && !cats.some(function (c) { return String(c.id) === f.cat; })) f.cat = '';
     catSel.set(f.cat, true);
@@ -778,7 +770,6 @@ window.InvLabels = window.InvLabels || (function () {
   function apply(keepPage) {
     var words = I.norm(f.q).split(/\s+/).filter(Boolean);
     filtered = items.filter(function (a) {
-      if (f.dep && String(a.departamento_id) !== f.dep) return false;
       if (f.cat && String(a.categoria_id) !== f.cat) return false;
       if (f.estado && estadoOf(a) !== f.estado) return false;
       if (words.length) {
@@ -822,11 +813,11 @@ window.InvLabels = window.InvLabels || (function () {
         (canBulk ? '<td class="inv-mv-sel"><input type="checkbox" data-sel="' + a.id + '"' + (delSel[a.id] ? ' checked' : '') + ' aria-label="Seleccionar ' + esc(a.descripcion) + '"></td>' : '') +
         '<td class="inv-cell-art"><div class="inv-art-line">' +
           (a.foto ? '<img class="inv-thumb" src="' + esc(a.foto) + '" alt="" loading="lazy">' : '<span class="inv-thumb is-empty" aria-hidden="true"></span>') +
-          '<div><span class="inv-clave">' + esc(a.clave || '—') + (a.clave_alterna ? '<em> / ' + esc(a.clave_alterna) + '</em>' : '') + '</span>' +
+          '<div><span class="inv-clave">' + esc(a.clave || '—') + '</span>' +
           '<strong>' + esc(a.descripcion) + '</strong></div></div></td>' +
-        '<td class="c-dep"><span>' + esc(a.departamento || 'Sin departamento') + '</span>' + (a.categoria ? '<small>' + esc(a.categoria) + '</small>' : '') + '</td>' +
+        '<td class="c-dep"><span>' + esc(a.categoria || 'Sin categoría') + '</span></td>' +
         '<td class="num">' + existCell(a) + '</td>' +
-        '<td class="num inv-price">' + (a.promo_estado === 'activa' ? '<span class="inv-promo-chip" title="Promoción para el agente y Comy">' + mxn.format(a.promo_precio) + '</span>' : '') + mxn.format(a.precio_1) + (a.promo_pct > 0 ? '<small class="inv-promo-tag" title="Descuento en el Punto de venta">−' + I.round2(a.promo_pct) + ' %</small>' : '') + '</td>' +
+        '<td class="num inv-price">' + (a.promo_estado === 'activa' ? '<span class="inv-promo-chip" title="Promoción para el agente y la página del negocio">' + mxn.format(a.promo_precio) + '</span>' : '') + mxn.format(a.precio_1) + (a.promo_pct > 0 ? '<small class="inv-promo-tag" title="Descuento en el Punto de venta">−' + I.round2(a.promo_pct) + ' %</small>' : '') + '</td>' +
       '</tr>';
     }).join('');
     var empty = $('invEmpty');
@@ -934,7 +925,7 @@ window.InvLabels = window.InvLabels || (function () {
       (a.foto ? '<button type="button" class="inv-d-photo" data-act="fotos" title="Ver / cambiar fotos"><img src="' + esc(a.foto) + '" alt=""></button>' : '') +
       '<small class="inv-d-kicker">Artículo seleccionado</small>' +
       '<h2 class="inv-d-title">' + esc(a.descripcion) + '</h2>' +
-      '<p class="inv-d-claves"><span>' + esc(a.clave || '—') + '</span>' + (a.clave_alterna ? '<span>' + esc(a.clave_alterna) + '</span>' : '') + '</p>' +
+      '<p class="inv-d-claves"><span>' + esc(a.clave || '—') + '</span></p>' +
       '<div class="inv-d-price"><small>Precio de venta' + (a.iva ? ' (con IVA)' : '') + '</small><strong>' + mxn.format(a.precio_1) + '</strong>' +
         (u1 != null ? '<span class="inv-d-util">' + (u1 >= 0 ? '+' : '') + I.round2(u1).toFixed(1) + ' % sobre costo</span>' : '') +
         (a.promo_pct > 0 ? '<span class="inv-d-promo">Promoción −' + I.round2(a.promo_pct) + ' % · en Punto de venta ' + mxn.format(I.round2(a.precio_1 * (1 - a.promo_pct / 100))) + '</span>' : '') + '</div>' +
@@ -943,11 +934,10 @@ window.InvLabels = window.InvLabels || (function () {
         '<span class="inv-d-chip is-' + st + '">' + stLabel + '</span>' +
       '</div>' + bar + profit +
       '<div class="inv-d-rows">' +
-        '<div class="inv-d-row"><span>Departamento</span><strong>' + esc(a.departamento || '—') + '</strong></div>' +
         '<div class="inv-d-row"><span>Categoría</span><strong>' + esc(a.categoria || '—') + '</strong></div>' +
         (a.marca ? '<div class="inv-d-row"><span>Marca</span><strong>' + esc(a.marca) + '</strong></div>' : '') +
         '<div class="inv-d-row"><span>Localización</span><strong>' + esc(a.localizacion || '—') + '</strong></div>' +
-        '<div class="inv-d-row"><span>Agente y Comy</span><strong>' + ventaTxt(a) + '</strong></div>' +
+        '<div class="inv-d-row"><span>Agente y página</span><strong>' + ventaTxt(a) + '</strong></div>' +
         (a.tipo_armazon ? '<div class="inv-d-row"><span>Tipo de armazón</span><strong>' + esc(tipoNombre(a.tipo_armazon)) + '</strong></div>' : '') +
         (a.materiales && a.materiales.length ? '<div class="inv-d-row"><span>Material</span><strong>' + esc(matsTxt(a.materiales)) + '</strong></div>' : '') +
         (a.mica_tipo ? '<div class="inv-d-row"><span>Mica</span><strong>' + esc(MICA_TXT[a.mica_tipo] || a.mica_tipo) + '</strong></div>' : '') +
@@ -984,8 +974,7 @@ window.InvLabels = window.InvLabels || (function () {
      ======================================================= */
   var artModal = $('artModal'), artForm = $('artForm');
   var editing = null; // artículo que se edita (null = nuevo)
-  var formDep = '', formCat = '';
-  var aDep = I.select($('aDepartamento'), { placeholder: 'Sin departamento', onChange: function (v) { formDep = v; formCat = ''; buildFormCats(); } });
+  var formCat = '';
   var aCat = I.select($('aCategoria'), { placeholder: 'Sin categoría', onChange: function (v) { formCat = v; rulesPrefill(); } });
   var unitOpts = UNIDADES.map(function (u) { return { value: u, label: u }; });
   var aUC = I.select($('aUCompra'), { options: unitOpts, value: 'PZA' });
@@ -1129,7 +1118,7 @@ window.InvLabels = window.InvLabels || (function () {
     if (b) setMica(b.getAttribute('data-mica'));
   });
   var aTipo = I.select($('aTipoArm'), { placeholder: 'Sin tipo', onChange: function (v) { formTipo = v; } });
-  // Cómo lo ofrecen el agente y Comy (panel de detalle).
+  // Cómo lo ofrecen el agente y la página del negocio (panel de detalle).
   function ventaTxt(a) {
     if (a.venta_oculta) return 'No lo ofrecen';
     if (a.promo_estado === 'activa') return 'Promoción ' + mxn.format(a.promo_precio) + (a.promo_fin ? ' hasta ' + I.fecha(a.promo_fin) : '');
@@ -1140,8 +1129,42 @@ window.InvLabels = window.InvLabels || (function () {
   function buildTipos() {
     var opts = [{ value: '', label: 'Sin tipo' }].concat(tiposArm.map(function (t) { return { value: t.slug, label: t.nombre }; }));
     if (formTipo && !tiposArm.some(function (t) { return t.slug === formTipo; })) opts.push({ value: formTipo, label: tipoNombre(formTipo) });
+    opts.push({ value: '__new', label: '+ Nuevo tipo de armazón…', action: function () { openTipoNew(); } });
     aTipo.setOptions(opts);
     aTipo.set(formTipo, true);
+  }
+  /* ---------- nuevo tipo de armazón (desde el formulario) ---------- */
+  function openTipoNew() {
+    var box = $('aTipoNew');
+    if (!box) return;
+    box.hidden = false;
+    setTimeout(function () { $('aTipoName').focus(); }, 30);
+  }
+  function closeTipoNew() {
+    var box = $('aTipoNew');
+    if (!box || box.hidden) return;
+    box.classList.add('is-closing');
+    setTimeout(function () { box.hidden = true; box.classList.remove('is-closing'); $('aTipoName').value = ''; }, 200);
+  }
+  if ($('aTipoNew')) {
+    $('aTipoCancel').addEventListener('click', closeTipoNew);
+    $('aTipoName').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('aTipoAdd').click(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTipoNew(); }
+    });
+    $('aTipoAdd').addEventListener('click', function () {
+      var name = $('aTipoName').value.trim(), btn = this;
+      if (!name) { $('aTipoName').focus(); return; }
+      btn.disabled = true;
+      I.api('/api/inventario/tipos-armazon', { method: 'POST', body: { nombre: name } }).then(function (d) {
+        tiposArm.push(d.item);
+        formTipo = d.item.slug;
+        buildTipos();
+        closeTipoNew();
+        I.toast('Tipo «' + d.item.nombre + '» agregado.');
+      }).catch(function (err) { I.toast(err.message, 'error'); })
+        .finally(function () { btn.disabled = false; });
+    });
   }
   function loadArmazonData() {
     // Solo ópticas: tipos de armazón, paleta de colores y materiales.
@@ -1422,16 +1445,9 @@ window.InvLabels = window.InvLabels || (function () {
       .finally(function () { btn.disabled = false; });
   });
 
-  function buildFormDeps() {
-    aDep.setOptions([{ value: '', label: 'Sin departamento' }].concat(deps.map(function (d) { return { value: String(d.id), label: d.nombre }; })));
-    aDep.set(formDep, true);
-    buildFormCats();
-  }
   function buildFormCats() {
-    var dep = deps.filter(function (d) { return String(d.id) === formDep; })[0];
-    var opts = [{ value: '', label: 'Sin categoría' }];
-    if (dep) opts = opts.concat(dep.categorias.map(function (c) { return { value: String(c.id), label: c.nombre }; }));
-    opts.push({ value: '__new', label: '+ Nueva categoría…', action: function () { openCatModal(formDep); } });
+    var opts = [{ value: '', label: 'Sin categoría' }].concat(cats.map(function (c) { return { value: String(c.id), label: c.nombre }; }));
+    opts.push({ value: '__new', label: '+ Nueva categoría…', action: function () { openCatModal(); } });
     aCat.setOptions(opts);
     aCat.set(formCat, true);
   }
@@ -1479,7 +1495,7 @@ window.InvLabels = window.InvLabels || (function () {
   }
   window.addEventListener('resize', function () { if (artModal.classList.contains('open')) paintSteps(); });
 
-  /* ---------- Venta: cómo lo ofrecen el agente y Comy ----------
+  /* ---------- Venta: cómo lo ofrecen el agente y la página del negocio ----------
      Nombre y descripción para vender, etiqueta y promoción (precio menor
      al precio 1 hasta una fecha). El Punto de venta sigue con el precio 1. */
   var promoFecha = I.datePicker($('aPromoFecha'), { onChange: promoInfo });
@@ -1594,7 +1610,7 @@ window.InvLabels = window.InvLabels || (function () {
     updateClave();
   }
   $('aServicio').addEventListener('change', syncServicio);
-  ['aClave', 'aClaveAlt'].filter(function (id) { return $(id); }).forEach(function (id) {
+  ['aClave'].filter(function (id) { return $(id); }).forEach(function (id) {
     $(id).addEventListener('input', function () {
       var pos = this.selectionStart;
       this.value = this.value.toUpperCase().replace(/\s/g, '-').replace(/[^A-Z0-9./-]/g, '');
@@ -1811,13 +1827,11 @@ window.InvLabels = window.InvLabels || (function () {
     claveAuto = !!I.optica && (!a || !!cm || (mode === 'clone' && !!(a.materiales && a.materiales.length)));
     if (a && a.servicio) claveAuto = false;
     // Otros giros: clave alterna (código de barras) sigue igual.
-    if ($('aClaveAlt')) $('aClaveAlt').value = a ? (a.clave_alterna || '') : '';
     $('aPromo').value = a && a.promo_pct > 0 ? String(a.promo_pct) : '';
     prefilled = { precio: '', promo: '' };
     $('aDesc').value = a ? a.descripcion : '';
-    formDep = a && a.departamento_id ? String(a.departamento_id) : '';
     formCat = a && a.categoria_id ? String(a.categoria_id) : '';
-    buildFormDeps();
+    buildFormCats();
     aUC.set(a ? a.unidad_compra : 'PZA', true);
     aUV.set(a ? a.unidad_venta : 'PZA', true);
     $('aFactor').value = a ? (a.factor || 1) : 1;
@@ -1846,6 +1860,7 @@ window.InvLabels = window.InvLabels || (function () {
     setMica(a ? (a.mica_tipo || '') : '');
     formMats = a && a.materiales ? a.materiales.slice(0, 4) : [];
     $('aMatNew').hidden = true;
+    if ($('aTipoNew')) { $('aTipoNew').hidden = true; $('aTipoName').value = ''; }
     renderMats();
     $('aColorNew').hidden = true;
     buildTipos(); renderPalette();
@@ -1886,9 +1901,7 @@ window.InvLabels = window.InvLabels || (function () {
       marca: $('aServicio').checked || !I.optica ? '' : $('aMarca').value.trim(),
       // Clave alterna: solo los giros que no son óptica la capturan; si no se
       // manda, el servidor conserva la que tuviera.
-      clave_alterna: $('aClaveAlt') && !I.optica ? $('aClaveAlt').value.trim() : undefined,
       descripcion: $('aDesc').value.trim().replace(/\s+/g, ' '),
-      departamento_id: Number(formDep) || 0,
       categoria_id: Number(formCat) || 0,
       unidad_compra: aUC.get(),
       unidad_venta: aUV.get(),
@@ -1972,8 +1985,8 @@ window.InvLabels = window.InvLabels || (function () {
   function revealSelected() {
     var idx = filtered.findIndex(function (a) { return a.id === selectedId; });
     if (idx === -1 && byId[selectedId]) {
-      f.q = ''; $('invSearch').value = ''; f.dep = ''; f.cat = ''; f.estado = '';
-      depSel.set('', true); buildCatFilter(); setEstado('');
+      f.q = ''; $('invSearch').value = ''; f.cat = ''; f.estado = '';
+      buildFilterSelects(); setEstado('');
       idx = filtered.findIndex(function (a) { return a.id === selectedId; });
     }
     if (idx >= 0) {
@@ -1986,10 +1999,7 @@ window.InvLabels = window.InvLabels || (function () {
 
   /* ---------- nueva categoría (desde el formulario) ---------- */
   var catModal = $('catModal');
-  var cDep = I.select($('cDepartamento'), { placeholder: 'Elige el departamento' });
-  function openCatModal(depId) {
-    cDep.setOptions(deps.map(function (d) { return { value: String(d.id), label: d.nombre }; }));
-    cDep.set(depId || '', true);
+  function openCatModal() {
     $('catForm').reset();
     $('catError').textContent = '';
     I.openModal(catModal);
@@ -1997,17 +2007,15 @@ window.InvLabels = window.InvLabels || (function () {
   }
   $('catForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var body = { departamento_id: Number(cDep.get()) || 0, nombre: $('cNombre').value.trim(), comision: parseFloat($('cComision').value) || 0 };
-    if (!body.departamento_id) { $('catError').textContent = 'Elige el departamento.'; return; }
+    var body = { nombre: $('cNombre').value.trim(), comision: parseFloat($('cComision').value) || 0 };
     if (!body.nombre) { $('catError').textContent = 'Escribe el nombre de la categoría.'; $('cNombre').focus(); return; }
     var btn = $('catSave'); btn.disabled = true;
     I.api('/api/inventario/categorias', { method: 'POST', body: body }).then(function (d) {
       return I.api('/api/inventario/departamentos').then(function (r) {
-        deps = r.departamentos || [];
+        cats = flatCats(r.departamentos);
         buildFilterSelects();
-        formDep = String(body.departamento_id);
         formCat = String(d.categoria.id);
-        buildFormDeps();
+        buildFormCats();
         I.closeModal(catModal);
         I.toast('Categoría ' + d.categoria.nombre + ' creada.');
       });
@@ -2490,8 +2498,6 @@ window.InvLabels = window.InvLabels || (function () {
   }
   function grpOptions() {
     if (grp.campo === 'categoria') {
-      var cats = [];
-      deps.forEach(function (d) { (d.categorias || []).forEach(function (c) { cats.push(c); }); });
       return cats.map(function (c) {
         var n = items.filter(function (a) { return a.categoria_id === c.id; }).length;
         return { value: String(c.id), label: c.nombre, hint: n === 1 ? '1 artículo' : I.num(n) + ' artículos' };
@@ -2640,7 +2646,6 @@ window.InvLabels = window.InvLabels || (function () {
     var sp = new URLSearchParams(location.search);
     var q = sp.get('q');
     if (q) { $('invSearch').value = q; f.q = q; }
-    if (sp.get('dep')) f.dep = sp.get('dep');
     if (sp.get('cat')) f.cat = sp.get('cat');
   } catch (e) {}
   load(false);
@@ -2654,127 +2659,54 @@ window.InvLabels = window.InvLabels || (function () {
   // Al volver a esta pestaña (sin recargar la página) se actualiza la lista.
   I.$('invArticulos').addEventListener('subnav:show', function () { load(true); });
 })();
-/* ---------------------------------------------------------------- departments.js */
+/* ---------------------------------------------------------------- categories.js */
 /* =========================================================
-   INVENTARIO → Departamentos y categorías
-     GET    /api/inventario/departamentos     → { departamentos: [{…, categorias: […]}] }
-     POST   /api/inventario/departamentos     { nombre }
-     PUT    /api/inventario/departamentos/:id { nombre }
-     DELETE /api/inventario/departamentos/:id (sin artículos)
-     POST   /api/inventario/categorias        { departamento_id, nombre, comision }
-     PUT    /api/inventario/categorias/:id    { departamento_id, nombre, comision }
+   INVENTARIO → Categorías (ya no se usan departamentos)
+     GET    /api/inventario/categorias        → { categorias: […] }
+     POST   /api/inventario/categorias        { nombre, comision }
+     PUT    /api/inventario/categorias/:id    { nombre, comision }
      DELETE /api/inventario/categorias/:id    (sin artículos)
+   Solo ópticas:
+     GET    /api/inventario/tipos-armazon     → { items: [{id, slug, nombre, articulos}] }
+     POST   /api/inventario/tipos-armazon     { nombre }
+     PUT    /api/inventario/tipos-armazon/:id { nombre }
+     DELETE /api/inventario/tipos-armazon/:id (sin artículos)
    ========================================================= */
 (function () {
   var I = window.Inv;
-  if (!I || !I.$('invDepartamentos') || I.$('invDepartamentos')._booted) return; // una sola vez (subnav-tabs.js corre otra vez este archivo)
-  I.$('invDepartamentos')._booted = true;
+  if (!I || !I.$('invCategorias') || I.$('invCategorias')._booted) return; // una sola vez (subnav-tabs.js corre otra vez este archivo)
+  I.$('invCategorias')._booted = true;
   var $ = I.$, esc = I.esc;
 
-  var deps = [], selected = null, editDep = null, editCat = null;
+  var cats = [], editCat = null, q = '';
   var PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   var TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
-  var MOVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>';
   var OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   var CANCEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
-  function load(selectId) {
-    return I.api('/api/inventario/departamentos').then(function (d) {
-      deps = d.departamentos || [];
-      if (selectId != null) selected = selectId;
-      if (!deps.some(function (x) { return x.id === selected; })) selected = deps.length ? deps[0].id : null;
-      renderDeps(); renderCats();
+  function load() {
+    return I.api('/api/inventario/categorias').then(function (d) {
+      cats = d.categorias || [];
+      render();
     }).catch(function (e) {
-      $('depList').innerHTML = '<p class="inv-empty">' + esc(e.message) + '</p>';
+      $('catEmpty').hidden = false;
+      $('catEmpty').textContent = e.message;
     });
   }
-  function dep() { return deps.filter(function (x) { return x.id === selected; })[0] || null; }
-  function initials(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join(''); }
 
-  /* ---------- departamentos ---------- */
-  function renderDeps() {
-    $('depCount').textContent = deps.length + (deps.length === 1 ? ' departamento' : ' departamentos');
-    if (!deps.length) { $('depList').innerHTML = '<p class="inv-empty">Todavía no hay departamentos.</p>'; return; }
-    $('depList').innerHTML = deps.map(function (d, i) {
-      if (editDep === d.id) {
-        return '<div class="inv-dep-item is-editing" data-id="' + d.id + '" style="--i:' + i + '">' +
-          '<form class="inv-inline-edit" data-form="dep" style="flex:1">' +
-            '<input type="text" maxlength="60" value="' + esc(d.nombre) + '" aria-label="Nombre del departamento">' +
-            '<button type="submit" class="inv-icon-btn" title="Guardar">' + OK + '</button>' +
-            '<button type="button" class="inv-icon-btn" data-act="cancel" title="Cancelar">' + CANCEL + '</button>' +
-          '</form></div>';
-      }
-      return '<div class="inv-dep-item' + (d.id === selected ? ' is-on' : '') + '" data-id="' + d.id + '" style="--i:' + i + '" role="button" tabindex="0">' +
-        '<span class="inv-dep-ico">' + esc(initials(d.nombre)) + '</span>' +
-        '<span class="inv-dep-txt"><strong>' + esc(d.nombre) + '</strong><small>' + d.categorias.length + (d.categorias.length === 1 ? ' categoría' : ' categorías') + ' · ' + d.articulos + (d.articulos === 1 ? ' artículo' : ' artículos') + '</small></span>' +
-        '<button type="button" class="inv-icon-btn" data-act="edit" title="Cambiar nombre">' + PENCIL + '</button>' +
-        '<button type="button" class="inv-icon-btn is-danger" data-act="del" title="Borrar">' + TRASH + '</button>' +
-      '</div>';
-    }).join('');
-    var inp = $('depList').querySelector('.is-editing input');
-    if (inp) { inp.focus(); inp.select(); }
-  }
-  $('depList').addEventListener('click', function (e) {
-    var item = e.target.closest('.inv-dep-item');
-    if (!item) return;
-    var id = Number(item.getAttribute('data-id'));
-    var act = e.target.closest('[data-act]');
-    if (act) {
-      var a = act.getAttribute('data-act');
-      if (a === 'edit') { editDep = id; renderDeps(); }
-      if (a === 'cancel') { editDep = null; renderDeps(); }
-      if (a === 'del') askDelete('dep', deps.filter(function (x) { return x.id === id; })[0]);
-      return;
-    }
-    if (item.classList.contains('is-editing')) return;
-    selected = id; editCat = null;
-    renderDeps(); renderCats();
-  });
-  $('depList').addEventListener('keydown', function (e) {
-    var item = e.target.closest('.inv-dep-item');
-    if (item && (e.key === 'Enter' || e.key === ' ') && e.target === item) { e.preventDefault(); item.click(); }
-    if (e.key === 'Escape' && editDep) { editDep = null; renderDeps(); }
-  });
-  $('depList').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var input = e.target.querySelector('input');
-    var nombre = input.value.trim();
-    if (!nombre) { input.focus(); return; }
-    I.api('/api/inventario/departamentos/' + editDep, { method: 'PUT', body: { nombre: nombre } })
-      .then(function (d) { editDep = null; I.toast('Departamento ' + d.nombre + ' guardado.'); return load(); })
-      .catch(function (err) { I.toast(err.message, 'error'); input.focus(); });
-  });
-  $('depForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var nombre = $('depNombre').value.trim();
-    if (!nombre) { $('depNombre').focus(); return; }
-    I.api('/api/inventario/departamentos', { method: 'POST', body: { nombre: nombre } })
-      .then(function (d) { $('depNombre').value = ''; I.toast('Departamento ' + d.nombre + ' creado.'); return load(d.id); })
-      .then(function () { $('catNombre').focus(); })
-      .catch(function (err) { I.toast(err.message, 'error'); });
-  });
-
-  /* ---------- categorías ---------- */
-  function renderCats() {
-    var d = dep();
-    $('depCatForm').hidden = !d;
-    $('catVerArts').hidden = !d;
-    if (!d) {
-      $('catHead').textContent = 'Categorías';
-      $('catSub').textContent = '';
-      $('catBody').innerHTML = '';
-      $('catEmpty').hidden = false;
-      $('catEmpty').textContent = 'Crea un departamento para agregarle categorías.';
-      return;
-    }
-    $('catHead').textContent = d.nombre;
-    $('catSub').textContent = d.categorias.length + (d.categorias.length === 1 ? ' categoría' : ' categorías');
-    $('catVerArts').href = I.base + '/articulos?dep=' + d.id;
-    $('catEmpty').hidden = d.categorias.length > 0;
-    $('catEmpty').textContent = 'Este departamento todavía no tiene categorías. Agrega la primera arriba.';
-    $('catBody').innerHTML = d.categorias.map(function (c, i) {
+  function render() {
+    var arts = cats.reduce(function (n, c) { return n + (c.articulos || 0); }, 0);
+    $('catSub').textContent = I.num(cats.length) + (cats.length === 1 ? ' categoría' : ' categorías') + ' · ' + I.num(arts) + (arts === 1 ? ' artículo' : ' artículos');
+    var words = I.norm(q).split(/\s+/).filter(Boolean);
+    var list = cats.filter(function (c) {
+      var hay = I.norm(c.nombre);
+      return words.every(function (w) { return hay.indexOf(w) !== -1; });
+    });
+    $('catEmpty').hidden = list.length > 0;
+    $('catEmpty').textContent = cats.length ? 'Ninguna categoría coincide con la búsqueda.' : 'Todavía no hay categorías. Agrega la primera arriba.';
+    $('catBody').innerHTML = list.map(function (c, i) {
       if (editCat === c.id) {
-        return '<tr data-id="' + c.id + '" style="--i:' + i + '"><td colspan="4">' +
+        return '<tr data-id="' + c.id + '" style="--i:' + Math.min(i, 20) + '"><td colspan="4">' +
           '<form class="inv-inline-edit" data-form="cat">' +
             '<input type="text" maxlength="60" value="' + esc(c.nombre) + '" data-f="nombre" aria-label="Nombre">' +
             '<input type="number" class="is-num" min="0" max="100" step="0.01" value="' + (c.comision || '') + '" placeholder="Comisión %" data-f="comision" aria-label="Comisión">' +
@@ -2782,118 +2714,170 @@ window.InvLabels = window.InvLabels || (function () {
             '<button type="button" class="inv-icon-btn" data-act="cancel" title="Cancelar">' + CANCEL + '</button>' +
           '</form></td></tr>';
       }
-      return '<tr data-id="' + c.id + '" style="--i:' + i + '">' +
+      return '<tr data-id="' + c.id + '" style="--i:' + Math.min(i, 20) + '">' +
         '<td><strong>' + esc(c.nombre) + '</strong></td>' +
         '<td class="num">' + (c.comision ? I.round2(c.comision) + ' %' : '<span class="inv-muted">—</span>') + '</td>' +
-        '<td class="num">' + (c.articulos ? '<a href="' + I.base + '/articulos?dep=' + d.id + '&amp;cat=' + c.id + '">' + c.articulos + '</a>' : '<span class="inv-muted">0</span>') + '</td>' +
+        '<td class="num">' + (c.articulos ? '<a href="' + I.base + '/articulos?cat=' + c.id + '">' + I.num(c.articulos) + '</a>' : '<span class="inv-muted">0</span>') + '</td>' +
         '<td class="act">' +
           '<button type="button" class="inv-icon-btn" data-act="edit" title="Editar">' + PENCIL + '</button>' +
-          (deps.length > 1 ? '<button type="button" class="inv-icon-btn" data-act="move" title="Mover a otro departamento">' + MOVE + '</button>' : '') +
           '<button type="button" class="inv-icon-btn is-danger" data-act="del" title="Borrar">' + TRASH + '</button>' +
         '</td></tr>';
     }).join('');
     var inp = $('catBody').querySelector('input[data-f="nombre"]');
     if (inp) { inp.focus(); inp.select(); }
   }
-  function catById(id) { var d = dep(); return d ? d.categorias.filter(function (c) { return c.id === id; })[0] : null; }
+  function catById(id) { return cats.filter(function (c) { return c.id === id; })[0] || null; }
+
+  $('catBuscar').addEventListener('input', I.debounce(function () { q = $('catBuscar').value; render(); }, 120));
+
   $('catBody').addEventListener('click', function (e) {
     var act = e.target.closest('[data-act]');
     if (!act) return;
     var id = Number(act.closest('tr').getAttribute('data-id'));
     var a = act.getAttribute('data-act');
-    if (a === 'edit') { editCat = id; renderCats(); }
-    if (a === 'cancel') { editCat = null; renderCats(); }
-    if (a === 'del') askDelete('cat', catById(id));
-    if (a === 'move') openMove(catById(id));
+    if (a === 'edit') { editCat = id; render(); }
+    if (a === 'cancel') { editCat = null; render(); }
+    if (a === 'del') askDelete(catById(id));
   });
-  $('catBody').addEventListener('keydown', function (e) { if (e.key === 'Escape' && editCat) { editCat = null; renderCats(); } });
+  $('catBody').addEventListener('keydown', function (e) { if (e.key === 'Escape' && editCat) { editCat = null; render(); } });
   $('catBody').addEventListener('submit', function (e) {
     e.preventDefault();
     var c = catById(editCat);
     if (!c) return;
     var nombre = e.target.querySelector('[data-f="nombre"]').value.trim();
     var comision = parseFloat(e.target.querySelector('[data-f="comision"]').value) || 0;
-    saveCat(c, { departamento_id: c.departamento_id, nombre: nombre, comision: comision }).then(function (ok) { if (ok) editCat = null; });
+    if (!nombre) { e.target.querySelector('[data-f="nombre"]').focus(); return; }
+    I.api('/api/inventario/categorias/' + c.id, { method: 'PUT', body: { nombre: nombre, comision: comision } })
+      .then(function (d) { editCat = null; I.toast('Categoría ' + d.categoria.nombre + ' guardada.'); return load(); })
+      .catch(function (err) { I.toast(err.message, 'error'); });
   });
-  function saveCat(c, body) {
-    return I.api('/api/inventario/categorias/' + c.id, { method: 'PUT', body: body })
-      .then(function (d) { I.toast('Categoría ' + d.categoria.nombre + ' guardada.'); editCat = null; return load().then(function () { return true; }); })
-      .catch(function (err) { I.toast(err.message, 'error'); return false; });
-  }
-  $('depCatForm').addEventListener('submit', function (e) {
+
+  $('catNewForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var d = dep();
     var nombre = $('catNombre').value.trim();
-    if (!d) return;
     if (!nombre) { $('catNombre').focus(); return; }
-    I.api('/api/inventario/categorias', { method: 'POST', body: { departamento_id: d.id, nombre: nombre, comision: parseFloat($('catComision').value) || 0 } })
+    I.api('/api/inventario/categorias', { method: 'POST', body: { nombre: nombre, comision: parseFloat($('catComision').value) || 0 } })
       .then(function (r) {
         $('catNombre').value = ''; $('catComision').value = '';
-        I.toast('Categoría ' + r.categoria.nombre + ' agregada a ' + d.nombre + '.');
+        I.toast('Categoría ' + r.categoria.nombre + ' agregada.');
         return load();
       })
       .then(function () { $('catNombre').focus(); })
       .catch(function (err) { I.toast(err.message, 'error'); });
   });
 
-  /* ---------- mover categoría ---------- */
-  var moving = null;
-  var moveSel = I.select($('moveDep'), { placeholder: 'Elige el departamento' });
-  function openMove(c) {
-    if (!c) return;
-    moving = c;
-    var d = dep();
-    $('moveText').innerHTML = 'La categoría <strong>' + esc(c.nombre) + '</strong>' + (c.articulos ? ' y sus <strong>' + c.articulos + '</strong> artículos' : '') + ' pasan de <strong>' + esc(d.nombre) + '</strong> a:';
-    moveSel.setOptions(deps.filter(function (x) { return x.id !== d.id; }).map(function (x) { return { value: String(x.id), label: x.nombre }; }));
-    moveSel.set('', true);
-    $('moveError').textContent = '';
-    I.openModal($('moveModal'));
-  }
-  $('moveOk').addEventListener('click', function () {
-    var to = Number(moveSel.get());
-    if (!to) { $('moveError').textContent = 'Elige a qué departamento.'; return; }
-    var btn = this; btn.disabled = true;
-    saveCat(moving, { departamento_id: to, nombre: moving.nombre, comision: moving.comision }).then(function (ok) {
-      btn.disabled = false;
-      if (ok) { I.closeModal($('moveModal')); selected = to; load(to); }
-    });
-  });
-
   /* ---------- borrar ---------- */
   var del = null;
-  function askDelete(kind, obj) {
-    if (!obj) return;
-    del = { kind: kind, obj: obj };
-    $('depDelError').textContent = '';
-    $('depDelTitle').textContent = kind === 'dep' ? 'Borrar departamento' : 'Borrar categoría';
-    var blocked = obj.articulos > 0;
-    var cats = kind === 'dep' ? obj.categorias.length : 0;
-    $('depDelText').innerHTML = blocked
-      ? 'No se puede borrar <strong>' + esc(obj.nombre) + '</strong>: tiene <strong>' + obj.articulos + '</strong> ' + (obj.articulos === 1 ? 'artículo' : 'artículos') + '. Primero cámbialos de ' + (kind === 'dep' ? 'departamento' : 'categoría') + ' (en Artículos → Editar).'
-      : '¿Borrar <strong>' + esc(obj.nombre) + '</strong>?' + (cats ? ' También se borran sus ' + cats + ' categorías (no tienen artículos).' : '');
-    $('depDelOk').hidden = blocked;
-    I.openModal($('depDelModal'));
+  function askDelete(c) {
+    if (!c) return;
+    del = c;
+    $('catDelError').textContent = '';
+    $('catDelTitle').textContent = 'Borrar categoría';
+    var blocked = c.articulos > 0;
+    $('catDelText').innerHTML = blocked
+      ? 'No se puede borrar <strong>' + esc(c.nombre) + '</strong>: tiene <strong>' + I.num(c.articulos) + '</strong> ' + (c.articulos === 1 ? 'artículo' : 'artículos') + '. Primero cámbialos de categoría (en Artículos → Editar).'
+      : '¿Borrar la categoría <strong>' + esc(c.nombre) + '</strong>?';
+    $('catDelOk').hidden = blocked;
+    I.openModal($('catDelModal'));
   }
-  $('depDelOk').addEventListener('click', function () {
+  $('catDelOk').addEventListener('click', function () {
     if (!del) return;
     var btn = this; btn.disabled = true;
-    var url = del.kind === 'dep' ? '/api/inventario/departamentos/' + del.obj.id : '/api/inventario/categorias/' + del.obj.id;
-    I.api(url, { method: 'DELETE' }).then(function () {
-      I.closeModal($('depDelModal'));
-      I.toast((del.kind === 'dep' ? 'Departamento ' : 'Categoría ') + del.obj.nombre + ' borrado.');
-      return load();
-    }).catch(function (err) { $('depDelError').textContent = err.message; })
+    var t = del.tipo;
+    I.api(t ? '/api/inventario/tipos-armazon/' + t.id : '/api/inventario/categorias/' + del.id, { method: 'DELETE' }).then(function () {
+      I.closeModal($('catDelModal'));
+      I.toast(t ? 'Tipo «' + t.nombre + '» borrado.' : 'Categoría ' + del.nombre + ' borrada.');
+      return t ? loadTipos() : load();
+    }).catch(function (err) { $('catDelError').textContent = err.message; })
       .finally(function () { btn.disabled = false; });
   });
 
-  ['depNombre', 'catNombre'].forEach(function (id) {
-    $(id).addEventListener('input', function () {
-      var p = this.selectionStart; this.value = this.value.toUpperCase();
-      try { this.setSelectionRange(p, p); } catch (e) {}
+  /* =======================================================
+     TIPOS DE ARMAZÓN (solo ópticas)
+     ======================================================= */
+  var tipos = [], editTipo = null;
+  function loadTipos() {
+    if (!$('tipoPanel')) return Promise.resolve();
+    return I.api('/api/inventario/tipos-armazon').then(function (d) {
+      tipos = d.items || [];
+      renderTipos();
+    }).catch(function (e) { $('tipoEmpty').hidden = false; $('tipoEmpty').textContent = e.message; });
+  }
+  function tipoById(id) { return tipos.filter(function (t) { return t.id === id; })[0] || null; }
+  function renderTipos() {
+    $('tipoSub').textContent = I.num(tipos.length) + (tipos.length === 1 ? ' tipo' : ' tipos');
+    $('tipoEmpty').hidden = tipos.length > 0;
+    $('tipoEmpty').textContent = 'Todavía no hay tipos de armazón.';
+    $('tipoBody').innerHTML = tipos.map(function (t, i) {
+      if (editTipo === t.id) {
+        return '<tr data-id="' + t.id + '" style="--i:' + Math.min(i, 20) + '"><td colspan="3">' +
+          '<form class="inv-inline-edit" data-form="tipo">' +
+            '<input type="text" maxlength="60" value="' + esc(t.nombre) + '" data-f="nombre" aria-label="Nombre" style="text-transform:none">' +
+            '<button type="submit" class="inv-icon-btn" title="Guardar">' + OK + '</button>' +
+            '<button type="button" class="inv-icon-btn" data-act="cancel" title="Cancelar">' + CANCEL + '</button>' +
+          '</form></td></tr>';
+      }
+      return '<tr data-id="' + t.id + '" style="--i:' + Math.min(i, 20) + '">' +
+        '<td><strong>' + esc(t.nombre) + '</strong></td>' +
+        '<td class="num">' + (t.articulos ? I.num(t.articulos) : '<span class="inv-muted">0</span>') + '</td>' +
+        '<td class="act">' +
+          '<button type="button" class="inv-icon-btn" data-act="edit" title="Cambiar nombre">' + PENCIL + '</button>' +
+          '<button type="button" class="inv-icon-btn is-danger" data-act="del" title="Borrar">' + TRASH + '</button>' +
+        '</td></tr>';
+    }).join('');
+    var inp = $('tipoBody').querySelector('input[data-f="nombre"]');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+  function askDeleteTipo(t) {
+    if (!t) return;
+    del = { tipo: t };
+    $('catDelError').textContent = '';
+    $('catDelTitle').textContent = 'Borrar tipo de armazón';
+    var blocked = t.articulos > 0;
+    $('catDelText').innerHTML = blocked
+      ? 'No se puede borrar <strong>' + esc(t.nombre) + '</strong>: tiene <strong>' + I.num(t.articulos) + '</strong> ' + (t.articulos === 1 ? 'artículo' : 'artículos') + '. Primero cámbialos de tipo (en Artículos → Editar).'
+      : '¿Borrar el tipo de armazón <strong>' + esc(t.nombre) + '</strong>?';
+    $('catDelOk').hidden = blocked;
+    I.openModal($('catDelModal'));
+  }
+  if ($('tipoPanel')) {
+    $('tipoBody').addEventListener('click', function (e) {
+      var act = e.target.closest('[data-act]');
+      if (!act) return;
+      var id = Number(act.closest('tr').getAttribute('data-id'));
+      var a = act.getAttribute('data-act');
+      if (a === 'edit') { editTipo = id; renderTipos(); }
+      if (a === 'cancel') { editTipo = null; renderTipos(); }
+      if (a === 'del') askDeleteTipo(tipoById(id));
     });
+    $('tipoBody').addEventListener('keydown', function (e) { if (e.key === 'Escape' && editTipo) { editTipo = null; renderTipos(); } });
+    $('tipoBody').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var t = tipoById(editTipo);
+      var inp = e.target.querySelector('[data-f="nombre"]');
+      if (!t || !inp.value.trim()) { inp.focus(); return; }
+      I.api('/api/inventario/tipos-armazon/' + t.id, { method: 'PUT', body: { nombre: inp.value.trim() } })
+        .then(function (d) { editTipo = null; I.toast('Tipo «' + d.item.nombre + '» guardado.'); return loadTipos(); })
+        .catch(function (err) { I.toast(err.message, 'error'); });
+    });
+    $('tipoForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var nombre = $('tipoNombre').value.trim();
+      if (!nombre) { $('tipoNombre').focus(); return; }
+      I.api('/api/inventario/tipos-armazon', { method: 'POST', body: { nombre: nombre } })
+        .then(function (d) { $('tipoNombre').value = ''; I.toast('Tipo «' + d.item.nombre + '» agregado.'); return loadTipos(); })
+        .then(function () { $('tipoNombre').focus(); })
+        .catch(function (err) { I.toast(err.message, 'error'); });
+    });
+  }
+
+  $('catNombre').addEventListener('input', function () {
+    var p = this.selectionStart; this.value = this.value.toUpperCase();
+    try { this.setSelectionRange(p, p); } catch (e) {}
   });
 
   load();
+  loadTipos();
 })();
 /* ---------------------------------------------------------------- adjustments.js */
 /* =========================================================
@@ -2916,7 +2900,7 @@ window.InvLabels = window.InvLabels || (function () {
   var DRAFT = 'attomosInvConteo';
   var TIPOS = { fisico: 'Inventario físico', entrada: 'Entrada', salida: 'Salida', fijar: 'Existencia fijada' };
 
-  var items = [], byId = {}, deps = [];
+  var items = [], byId = {}, deps = [], cats = [];
   var lines = []; // [{ id, contado: '' | número }]
 
   /* ---------- modo ---------- */
@@ -2941,6 +2925,10 @@ window.InvLabels = window.InvLabels || (function () {
     return I.api('/api/inventario/articulos').then(function (d) {
       items = (d.items || []).filter(function (a) { return !a.servicio; });
       deps = d.departamentos || [];
+      // Ya no hay departamentos: las categorías son una sola lista.
+      cats = [];
+      deps.forEach(function (x) { (x.categorias || []).forEach(function (c) { cats.push(c); }); });
+      cats.sort(function (x, y) { return x.nombre.localeCompare(y.nombre, 'es'); });
       byId = {};
       items.forEach(function (a) { byId[a.id] = a; });
       lines = lines.filter(function (l) { return byId[l.id]; });
@@ -3020,23 +3008,19 @@ window.InvLabels = window.InvLabels || (function () {
     if (fromSearch) pickInput.focus();
   }
 
-  /* ---------- agregar todos (por departamento / categoría) ---------- */
-  var bDep = '', bCat = '';
-  var bulkDep = I.select($('bulkDep'), { placeholder: 'Todos los departamentos', onChange: function (v) { bDep = v; bCat = ''; buildBulkCats(); } });
+  /* ---------- agregar todos (por categoría) ---------- */
+  var bCat = '';
+  function catOptions() {
+    return [{ value: '', label: 'Todas las categorías' }].concat(cats.map(function (c) { return { value: String(c.id), label: c.nombre }; }));
+  }
   var bulkCat = I.select($('bulkCat'), { placeholder: 'Todas las categorías', onChange: function (v) { bCat = v; } });
   function buildBulk() {
-    bulkDep.setOptions([{ value: '', label: 'Todos los departamentos' }].concat(deps.map(function (d) { return { value: String(d.id), label: d.nombre }; })));
-    bulkDep.set(bDep, true);
-    buildBulkCats();
-  }
-  function buildBulkCats() {
-    var d = deps.filter(function (x) { return String(x.id) === bDep; })[0];
-    bulkCat.setOptions([{ value: '', label: 'Todas las categorías' }].concat(d ? d.categorias.map(function (c) { return { value: String(c.id), label: c.nombre }; }) : []));
+    bulkCat.setOptions(catOptions());
+    if (bCat && !cats.some(function (c) { return String(c.id) === bCat; })) bCat = '';
     bulkCat.set(bCat, true);
   }
   $('bulkAdd').addEventListener('click', function () {
     var add = items.filter(function (a) {
-      if (bDep && String(a.departamento_id) !== bDep) return false;
       if (bCat && String(a.categoria_id) !== bCat) return false;
       return !lines.some(function (l) { return l.id === a.id; });
     });
@@ -3387,10 +3371,10 @@ window.InvLabels = window.InvLabels || (function () {
       styles: { fontSize: 9, cellPadding: 5, textColor: [16, 19, 46] },
       headStyles: { fillColor: [6, 182, 212], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [236, 254, 255] },
-      columnStyles: head.reduce(function (o, h, i) { if (i >= 2 && h !== 'Departamento' && h !== 'Localización') o[i] = { halign: 'right' }; return o; }, {}),
+      columnStyles: head.reduce(function (o, h, i) { if (i >= 2 && h !== 'Categoría' && h !== 'Departamento' && h !== 'Localización') o[i] = { halign: 'right' }; return o; }, {}),
       didParseCell: function (data) {
         var h = head[data.column.index];
-        if (data.section === 'head' && data.column.index >= 2 && h !== 'Departamento' && h !== 'Localización') data.cell.styles.halign = 'right';
+        if (data.section === 'head' && data.column.index >= 2 && h !== 'Categoría' && h !== 'Departamento' && h !== 'Localización') data.cell.styles.halign = 'right';
         if (colorCol != null && data.section === 'body' && data.column.index === colorCol) {
           var v = String(data.cell.raw || '');
           if (v.charAt(0) === '+') { data.cell.styles.textColor = [15, 138, 75]; data.cell.styles.fontStyle = 'bold'; }
@@ -3504,18 +3488,18 @@ window.InvLabels = window.InvLabels || (function () {
   }
 
   /* ---------- Por ajustar: lo que NO se contó en este ajuste ---------- */
-  var porSoloDeps = true;
+  var porSoloDeps = true; // true = solo las categorías que se contaron
   function porList(a) {
-    var contados = {}, depsAj = {};
+    var contados = {}, catsAj = {};
     a.lineas.forEach(function (l) {
       contados[l.item_id] = true;
-      var it = byId[l.item_id]; if (it) depsAj[it.departamento_id || 0] = true;
+      var it = byId[l.item_id]; if (it) catsAj[it.categoria_id || 0] = true;
     });
     return items.filter(function (it) {
       if (contados[it.id]) return false;
-      return !porSoloDeps || depsAj[it.departamento_id || 0];
+      return !porSoloDeps || catsAj[it.categoria_id || 0];
     }).sort(function (x, y) {
-      return (x.departamento || '').localeCompare(y.departamento || '') || (x.descripcion || '').localeCompare(y.descripcion || '');
+      return (x.categoria || '').localeCompare(y.categoria || '') || (x.descripcion || '').localeCompare(y.descripcion || '');
     });
   }
   function renderPor() {
@@ -3524,7 +3508,7 @@ window.InvLabels = window.InvLabels || (function () {
       '<div class="inv-share-head">' + ICONS.list + '<strong>Por ajustar</strong><span class="inv-por-n">' + list.length + '</span></div>' +
       '<p class="inv-share-help">Artículos que <strong>no se contaron</strong> en el ajuste #' + a.folio + '. La existencia es la de hoy.</p>' +
       '<div class="inv-por-tools">' +
-        '<div class="inv-seg" id="porScope"><button type="button" data-s="deps" class="' + (porSoloDeps ? 'is-on' : '') + '">Departamentos contados</button><button type="button" data-s="todos" class="' + (porSoloDeps ? '' : 'is-on') + '">Todo</button></div>' +
+        '<div class="inv-seg" id="porScope"><button type="button" data-s="deps" class="' + (porSoloDeps ? 'is-on' : '') + '">Categorías contadas</button><button type="button" data-s="todos" class="' + (porSoloDeps ? '' : 'is-on') + '">Todo</button></div>' +
         '<div class="inv-por-ex">' +
           '<button type="button" class="inv-btn-ghost" data-por="xlsx"' + (list.length ? '' : ' disabled') + '>' + ICONS.xlsx + 'Excel</button>' +
           '<button type="button" class="inv-btn-ghost" data-por="pdf"' + (list.length ? '' : ' disabled') + '>' + ICONS.pdf + 'PDF</button>' +
@@ -3533,13 +3517,13 @@ window.InvLabels = window.InvLabels || (function () {
         '</div>' +
       '</div>' +
       (list.length
-        ? '<div class="inv-table-wrap is-auto inv-por-table"><table class="inv-mini-table"><thead><tr><th>Artículo</th><th>Departamento</th><th class="num">En sistema</th></tr></thead><tbody>' +
+        ? '<div class="inv-table-wrap is-auto inv-por-table"><table class="inv-mini-table"><thead><tr><th>Artículo</th><th>Categoría</th><th class="num">En sistema</th></tr></thead><tbody>' +
           list.slice(0, 300).map(function (it, i) {
-            return '<tr style="--i:' + Math.min(i, 20) + '"><td><span class="inv-clave">' + esc(it.clave) + (it.localizacion ? '<em> · ' + esc(it.localizacion) + '</em>' : '') + '</span><strong>' + esc(it.descripcion) + '</strong></td><td>' + esc(it.departamento || '—') + '</td><td class="num">' + I.num(it.existencia) + '</td></tr>';
+            return '<tr style="--i:' + Math.min(i, 20) + '"><td><span class="inv-clave">' + esc(it.clave) + (it.localizacion ? '<em> · ' + esc(it.localizacion) + '</em>' : '') + '</span><strong>' + esc(it.descripcion) + '</strong></td><td>' + esc(it.categoria || '—') + '</td><td class="num">' + I.num(it.existencia) + '</td></tr>';
           }).join('') + '</tbody></table>' + (list.length > 300 ? '<p class="inv-muted" style="padding:8px 4px">…y ' + (list.length - 300) + ' más (salen todos en Excel, PDF e Imprimir).</p>' : '') + '</div>'
-        : '<p class="inv-empty">Se contó todo' + (porSoloDeps ? ' lo de esos departamentos' : ' el inventario') + '. 🎉</p>');
+        : '<p class="inv-empty">Se contó todo' + (porSoloDeps ? ' lo de esas categorías' : ' el inventario') + '. 🎉</p>');
   }
-  function porRows(list) { return list.map(function (it) { return [it.clave, it.descripcion, it.departamento || '—', it.localizacion || '—', it.existencia]; }); }
+  function porRows(list) { return list.map(function (it) { return [it.clave, it.descripcion, it.categoria || '—', it.localizacion || '—', it.existencia]; }); }
   $('detBody').addEventListener('click', function (e) {
     var b = e.target.closest('[data-ex]');
     if (b && curAj) {
@@ -3574,37 +3558,31 @@ window.InvLabels = window.InvLabels || (function () {
         return;
       }
       var title = 'Por ajustar · ajuste #' + curAj.folio;
-      var head = ['Clave', 'Descripción', 'Departamento', 'Localización', 'En sistema'];
+      var head = ['Clave', 'Descripción', 'Categoría', 'Localización', 'En sistema'];
       if (kind === 'xlsx') {
         xlsxDownload('por-ajustar-' + curAj.folio + '.xlsx', [{ name: 'Por ajustar', cols: [16, 46, 20, 16, 12], rows: [[title], ['Artículos que no se contaron · ' + list.length], [], head].concat(porRows(list)) }])
           .catch(function (err) { I.toast(err.message, 'error'); });
       } else if (kind === 'pdf') {
         pdfLibs().then(function () {
-          pdfDoc('Por ajustar', [['Ajuste', '#' + curAj.folio + ' · ' + I.fechaHora(curAj.fecha)], ['Artículos sin contar', list.length], ['Alcance', porSoloDeps ? 'Departamentos contados' : 'Todo el inventario']], head, porRows(list), null)
+          pdfDoc('Por ajustar', [['Ajuste', '#' + curAj.folio + ' · ' + I.fechaHora(curAj.fecha)], ['Artículos sin contar', list.length], ['Alcance', porSoloDeps ? 'Categorías contadas' : 'Todo el inventario']], head, porRows(list), null)
             .save('por-ajustar-' + curAj.folio + '.pdf');
         }).catch(function (err) { I.toast(err.message, 'error'); });
       } else {
         printWindow(title, '<h1>Por ajustar</h1><p class="sub">Artículos que no se contaron en el ajuste #' + curAj.folio + ' · ' + list.length + '</p>' +
-          '<table><thead><tr><th>Clave</th><th>Descripción</th><th>Departamento</th><th>Localización</th><th class="n">En sistema</th></tr></thead><tbody>' +
-          list.map(function (it) { return '<tr><td class="k">' + esc(it.clave) + '</td><td>' + esc(it.descripcion) + '</td><td>' + esc(it.departamento || '—') + '</td><td>' + esc(it.localizacion || '—') + '</td><td class="n">' + it.existencia + '</td></tr>'; }).join('') +
+          '<table><thead><tr><th>Clave</th><th>Descripción</th><th>Categoría</th><th>Localización</th><th class="n">En sistema</th></tr></thead><tbody>' +
+          list.map(function (it) { return '<tr><td class="k">' + esc(it.clave) + '</td><td>' + esc(it.descripcion) + '</td><td>' + esc(it.categoria || '—') + '</td><td>' + esc(it.localizacion || '—') + '</td><td class="n">' + it.existencia + '</td></tr>'; }).join('') +
           '</tbody></table>');
       }
     }
   });
 
   /* ---------- Hoja de conteo (para contar a mano) ---------- */
-  var hFuente = 'depto', hOrden = 'localizacion', hDep = '', hCat = '';
-  var hojaDep = I.select($('hojaDep'), { placeholder: 'Todos los departamentos', onChange: function (v) { hDep = v; hCat = ''; buildHojaCats(); hojaCount(); } });
+  var hFuente = 'depto', hOrden = 'localizacion', hCat = ''; // 'depto' = por categoría
   var hojaCat = I.select($('hojaCat'), { placeholder: 'Todas las categorías', onChange: function (v) { hCat = v; hojaCount(); } });
-  function buildHojaCats() {
-    var d = deps.filter(function (x) { return String(x.id) === hDep; })[0];
-    hojaCat.setOptions([{ value: '', label: 'Todas las categorías' }].concat(d ? d.categorias.map(function (c) { return { value: String(c.id), label: c.nombre }; }) : []));
-    hojaCat.set(hCat, true);
-  }
   function hojaItems() {
     var list = hFuente === 'conteo'
       ? lines.map(function (l) { return byId[l.id]; }).filter(Boolean)
-      : items.filter(function (a) { return (!hDep || String(a.departamento_id) === hDep) && (!hCat || String(a.categoria_id) === hCat); });
+      : items.filter(function (a) { return !hCat || String(a.categoria_id) === hCat; });
     var key = hOrden;
     return list.slice().sort(function (x, y) {
       var a = String(x[key] || ''), b = String(y[key] || '');
@@ -3628,9 +3606,9 @@ window.InvLabels = window.InvLabels || (function () {
   segPick($('hojaFuente'), 'data-f', function (v) { hFuente = v; $('hojaDeptoRow').hidden = v !== 'depto'; hojaCount(); });
   segPick($('hojaOrden'), 'data-o', function (v) { hOrden = v; });
   $('hojaOpen').addEventListener('click', function () {
-    hojaDep.setOptions([{ value: '', label: 'Todos los departamentos' }].concat(deps.map(function (d) { return { value: String(d.id), label: d.nombre }; })));
-    if (!hDep && bDep) { hDep = bDep; hCat = bCat; }
-    hojaDep.set(hDep, true); buildHojaCats();
+    hojaCat.setOptions(catOptions());
+    if (!hCat && bCat) hCat = bCat;
+    hojaCat.set(hCat, true);
     var conteoBtn = $('hojaFuente').querySelector('[data-f="conteo"]');
     conteoBtn.disabled = !lines.length;
     conteoBtn.textContent = lines.length ? 'Los del conteo (' + lines.length + ')' : 'Los del conteo';
@@ -3657,8 +3635,8 @@ window.InvLabels = window.InvLabels || (function () {
     I.closeModal($('hojaModal'));
   });
   function buildHoja(w, list, barras, exist) {
-    var dep = deps.filter(function (x) { return String(x.id) === hDep; })[0];
-    var alcance = hFuente === 'conteo' ? 'Artículos del conteo en curso' : (dep ? dep.nombre : 'Todos los departamentos');
+    var c = cats.filter(function (x) { return String(x.id) === hCat; })[0];
+    var alcance = hFuente === 'conteo' ? 'Artículos del conteo en curso' : (c ? c.nombre : 'Todas las categorías');
     var html = '<h1>Hoja de conteo</h1><p class="sub">' + esc(I.biz) + ' · ' + esc(alcance) + ' · ' + list.length + ' artículos · ' + esc(I.fecha(hoyTxt())) + '</p>' +
       '<div class="meta"><span><b>Contó:</b> ______________________</span><span><b>Revisó:</b> ______________________</span></div>' +
       '<table><thead><tr><th>#</th><th>Clave</th><th>Descripción</th><th>Localización</th>' + (exist ? '<th class="n">Sistema</th>' : '') + (barras ? '<th>Código</th>' : '') + '<th class="n">Contado</th></tr></thead><tbody>' +
@@ -3675,7 +3653,7 @@ window.InvLabels = window.InvLabels || (function () {
   // Para el conteo con escáner (conteo-escaner.js): usa el mismo catálogo
   // y, al terminar, pasa lo contado a la captura de aquí para aplicarlo.
   window.InvAjustes = {
-    catalog: function () { return { items: items, byId: byId, deps: deps }; },
+    catalog: function () { return { items: items, byId: byId, deps: deps, cats: cats }; },
     reload: loadCatalog,
     hasLines: function () { return lines.length > 0; },
     setLines: function (list, comentario) {
@@ -3700,7 +3678,7 @@ window.InvLabels = window.InvLabels || (function () {
 /* ---------------------------------------------------------------- scanner-count.js */
 /* =========================================================
    INVENTARIO → Ajustes → Conteo con escáner
-   1) Comenzar: qué se va a contar (todo o un departamento / categoría).
+   1) Comenzar: qué se va a contar (todo o una categoría).
    2) Escanear: cada etiqueta suma 1 pieza a su artículo. El código de
       la etiqueta es la clave del artículo (o un número AVT de rastreo).
       Si el escáner cambia el guion por otro símbolo (distribución del
@@ -3755,27 +3733,22 @@ window.InvEscaner = (function () {
     return true;
   }
   function scopeItems(al) { return cat().items.filter(function (a) { return inScope(a, al); }); }
+  // Ya no hay departamentos: el alcance es todo o una categoría. (al.dep
+  // solo existe en conteos viejos que quedaron guardados a medias.)
   function alcanceLabel(dep, catId) {
-    if (!dep) return 'Todo el inventario';
-    var d = cat().deps.filter(function (x) { return String(x.id) === String(dep); })[0];
-    var c = d && catId ? (d.categorias || []).filter(function (x) { return String(x.id) === String(catId); })[0] : null;
-    return (d ? d.nombre : 'Departamento') + (c ? ' · ' + c.nombre : '');
+    if (!catId) return 'Todo el inventario';
+    var c = (cat().cats || []).filter(function (x) { return String(x.id) === String(catId); })[0];
+    return c ? c.nombre : 'Categoría';
   }
   function piezas(list) { return list.reduce(function (t, a) { return t + Math.max(0, Number(a.existencia) || 0); }, 0); }
 
   /* =======================================================
      1) COMENZAR
      ======================================================= */
-  var selDep = I.select($('scnDep'), { placeholder: 'Elige el departamento', onChange: function (v) { startDep = v; startCat = ''; buildCats(); startInfo(); } });
-  var selCat = I.select($('scnCat'), { placeholder: 'Todas las categorías', onChange: function (v) { startCat = v; startInfo(); } });
-  function buildDeps() {
-    selDep.setOptions([{ value: '', label: 'Elige el departamento' }].concat(cat().deps.map(function (d) { return { value: String(d.id), label: d.nombre }; })));
-    selDep.set(startDep, true);
-    buildCats();
-  }
+  var selCat = I.select($('scnCat'), { placeholder: 'Elige la categoría', onChange: function (v) { startCat = v; startInfo(); } });
+  function buildDeps() { buildCats(); }
   function buildCats() {
-    var d = cat().deps.filter(function (x) { return String(x.id) === startDep; })[0];
-    selCat.setOptions([{ value: '', label: 'Todas las categorías' }].concat(d ? (d.categorias || []).map(function (c) { return { value: String(c.id), label: c.nombre }; }) : []));
+    selCat.setOptions([{ value: '', label: 'Elige la categoría' }].concat((cat().cats || []).map(function (c) { return { value: String(c.id), label: c.nombre }; })));
     selCat.set(startCat, true);
   }
   $('scnAlcance').addEventListener('click', function (e) {
@@ -3784,27 +3757,27 @@ window.InvEscaner = (function () {
     alcanceTipo = b.getAttribute('data-a');
     Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('is-on', x === b); });
     $('scnDeptoRow').hidden = alcanceTipo !== 'depto';
-    if (alcanceTipo === 'todo') { startDep = ''; startCat = ''; selDep.set('', true); buildCats(); }
+    if (alcanceTipo === 'todo') { startDep = ''; startCat = ''; buildCats(); }
     startInfo();
   });
   function startInfo() {
-    var dep = alcanceTipo === 'depto' ? startDep : '';
-    var list = scopeItems({ dep: dep, cat: dep ? startCat : '' });
+    var c = alcanceTipo === 'depto' ? startCat : '';
+    var list = scopeItems({ dep: '', cat: c });
     var conPzs = list.filter(function (a) { return (Number(a.existencia) || 0) > 0; }).length;
     var btn = $('scnBegin');
-    if (alcanceTipo === 'depto' && !startDep) {
-      $('scnStartInfo').textContent = 'Elige el departamento que vas a contar.';
+    if (alcanceTipo === 'depto' && !startCat) {
+      $('scnStartInfo').textContent = 'Elige la categoría que vas a contar.';
       btn.disabled = true; return;
     }
-    if (!list.length) { $('scnStartInfo').textContent = 'No hay artículos en ' + alcanceLabel(dep, startCat) + '.'; btn.disabled = true; return; }
-    $('scnStartInfo').innerHTML = 'Se van a comparar <b>' + I.num(list.length) + '</b> artículos de <b>' + esc(alcanceLabel(dep, startCat)) + '</b> · el sistema dice que hay <b>' +
+    if (!list.length) { $('scnStartInfo').textContent = 'No hay artículos en ' + alcanceLabel('', c) + '.'; btn.disabled = true; return; }
+    $('scnStartInfo').innerHTML = 'Se van a comparar <b>' + I.num(list.length) + '</b> artículos de <b>' + esc(alcanceLabel('', c)) + '</b> · el sistema dice que hay <b>' +
       I.num(piezas(list)) + '</b> piezas en <b>' + I.num(conPzs) + '</b> artículos.';
     btn.disabled = false;
   }
   $('scnBegin').addEventListener('click', function () {
-    var dep = alcanceTipo === 'depto' ? startDep : '';
+    var c = alcanceTipo === 'depto' ? startCat : '';
     s = {
-      inicio: I.ahoraLocal(), alcance: { dep: dep, cat: dep ? startCat : '', label: alcanceLabel(dep, startCat) },
+      inicio: I.ahoraLocal(), alcance: { dep: '', cat: c, label: alcanceLabel('', c) },
       ciego: $('scnCiego').checked, comentario: $('scnComentario').value.trim(),
       counts: {}, log: [], unknown: {}, fase: 'run'
     };

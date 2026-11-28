@@ -2,10 +2,10 @@ package models
 
 // inventory_orders.go — Pedidos ↔ Inventario y clave de rastreo.
 //
-//   - Los pedidos (del bot, de Comy o capturados en Mis ventas) descuentan
-//     del Inventario lo que llevan y lo dejan en el kárdex (tipo "pedido").
-//     Cada renglón se liga al artículo por su id (Comy) o por su nombre /
-//     clave (bot y panel). Si se cancela o se borra el pedido, regresa.
+//   - Los pedidos (del bot o capturados en Mis ventas) descuentan del
+//     Inventario lo que llevan y lo dejan en el kárdex (tipo "pedido").
+//     Cada renglón se liga al artículo por su id (tienda del bot) o por su
+//     nombre / clave (bot y panel). Si se cancela o se borra el pedido, regresa.
 //   - Clave de rastreo: cada pedido lleva una (AT + 6 letras/números) con la
 //     que el cliente consulta cómo va en /rastreo.
 //   - Ópticas: cada venta del Punto de venta que lleva productos (no

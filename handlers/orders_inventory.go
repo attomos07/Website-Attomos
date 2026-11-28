@@ -1,6 +1,6 @@
 package handlers
 
-// orders_inventory.go — los pedidos (bot, Comy, Mis ventas) descuentan del
+// orders_inventory.go — los pedidos (bot, página del negocio, Mis ventas) descuentan del
 // Inventario y lo regresan si se cancelan o se borran. Los pedidos que abre
 // el Punto de venta (clave de rastreo de ópticas) no tocan el inventario:
 // la venta ya lo descontó.

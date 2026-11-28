@@ -357,7 +357,7 @@ type smSet struct {
 func Sitemap(c *gin.Context) {
 	base := bookingBaseURL(c)
 	set := smSet{NS: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-	for _, p := range []string{"/", "/pricing", "/agents", "/blog", "/contact", "/comy", "/terms", "/privacy"} {
+	for _, p := range []string{"/", "/pricing", "/agents", "/blog", "/contact", "/terms", "/privacy"} {
 		set.URLs = append(set.URLs, smURL{Loc: base + p})
 	}
 	var posts []models.BlogPost

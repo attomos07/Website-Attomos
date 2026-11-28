@@ -7,7 +7,7 @@
     recepcion: 'Citas, punto de venta, ventas y corte de caja',
     optometria: 'Examen de la vista, historial, órdenes y garantías',
     laboratorio: 'Tablero de trabajos del laboratorio',
-    inventario: 'Artículos, departamentos, ajustes y movimientos'
+    inventario: 'Artículos, categorías, ajustes y movimientos'
   };
   var state = { list: [], roles: [], filter: '', q: '', editing: null };
   var loginUrl = location.origin + '/equipo/login';

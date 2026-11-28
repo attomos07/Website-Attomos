@@ -159,15 +159,13 @@ func shopLoad(force bool) (*shopCatalog, error) {
 		}
 		return nil, err
 	}
-	// Categorías: el departamento del Inventario; si no tiene, el tipo.
+	// Categorías: la categoría del Inventario (ya no se usan departamentos);
+	// si no tiene, el tipo.
 	idx := map[string]int{}
 	cat.byID = map[int64]shopItem{}
 	for _, it := range cat.Items {
 		cat.byID[it.ID] = it
-		name := strings.TrimSpace(it.Depto)
-		if name == "" {
-			name = strings.TrimSpace(it.Categoria)
-		}
+		name := strings.TrimSpace(it.Categoria)
 		if name == "" {
 			name = strings.TrimPrefix(strings.TrimPrefix(shopKindLabel[it.Kind], shopKindEmoji[it.Kind]), " ")
 		}

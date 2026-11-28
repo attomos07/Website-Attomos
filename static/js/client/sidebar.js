@@ -57,12 +57,12 @@
     //   Optometría  — Examen de la vista, Historial clínico, Orden de laboratorio,
     //                 Garantía / reparación, Plantilla de examen
     //   Laboratorio — Laboratorio
-    //   Inventario  — Artículos, Departamentos, Ajustes, Movimientos
+    //   Inventario  — Artículos, Categorías, Ajustes, Movimientos
     //   Gestión     — lo demás
     // CRM va en Recepción: ahí se atiende a los clientes (WhatsApp → cita/venta).
     const REC_ITEMS = ['recCitasItem', 'crmMenuItem', 'recPosItem', 'recConsultasItem', 'recVentasItem', 'recCorteItem', 'recPlantillasItem'];
     const OPT_ITEMS = ['optExamItem', 'clientHistoryMenuItem', 'optOrdenesItem', 'optGarantiasItem', 'optPlantillaItem'];
-    const INV_ITEMS = ['invArticulosItem', 'invDepItem', 'invAjustesItem', 'invMovItem'];
+    const INV_ITEMS = ['invArticulosItem', 'invCatItem', 'invAjustesItem', 'invMovItem'];
     function isOpticaType(bt) { bt = normalizeStr(bt); return bt.includes('optica') || bt.includes('optic'); }
     function applyOpticaLogic(businessType) {
         const labItem = document.getElementById('labMenuItem');

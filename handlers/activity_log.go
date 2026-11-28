@@ -464,6 +464,12 @@ func activityDescribe(m, route string, c *gin.Context, in, out map[string]interf
 		return "categoria.editar", "Editó la categoría «" + actStr(in, "nombre") + "»", "editar una categoría"
 	case "DELETE /inventario/categorias/:id":
 		return "categoria.eliminar", "Eliminó la categoría #" + c.Param("id"), "eliminar una categoría"
+	case "POST /inventario/tipos-armazon":
+		return "tipo_armazon.crear", "Agregó el tipo de armazón «" + actStr(in, "nombre") + "»", "agregar un tipo de armazón"
+	case "PUT /inventario/tipos-armazon/:id":
+		return "tipo_armazon.editar", "Renombró un tipo de armazón a «" + actStr(in, "nombre") + "»", "renombrar un tipo de armazón"
+	case "DELETE /inventario/tipos-armazon/:id":
+		return "tipo_armazon.eliminar", "Eliminó el tipo de armazón #" + c.Param("id"), "eliminar un tipo de armazón"
 	case "POST /inventario/colores":
 		return "color.crear", "Agregó el color «" + actStr(in, "nombre") + "»", "agregar un color"
 	case "POST /inventario/materiales":

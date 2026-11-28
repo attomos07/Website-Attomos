@@ -132,12 +132,8 @@ func BuildClickURL(orderID string, amount float64) string {
 	if !cfg.ClickEnabled || cfg.ClickMerchantID == "" || cfg.ClickServiceID == "" {
 		return ""
 	}
-	attomosURL := os.Getenv("ATTOMOS_API_URL")
-	branchID := os.Getenv("BRANCH_ID")
-	returnURL := ""
-	if attomosURL != "" && branchID != "" {
-		returnURL = fmt.Sprintf("%s/ninda/%s?paid=1", attomosURL, branchID)
-	}
+	// Al terminar de pagar, Click regresa a la página de Attomos.
+	returnURL := os.Getenv("ATTOMOS_API_URL")
 	v := url.Values{}
 	v.Set("service_id", cfg.ClickServiceID)
 	v.Set("merchant_id", cfg.ClickMerchantID)
@@ -240,7 +236,7 @@ func AskPaymentMethod() string {
 //
 // paymentMethod indica el método que el usuario ya eligió:
 //   - "efectivo"       → mensaje de confirmación en efectivo, sin links
-//   - "tarjeta"        → solo muestra el link de Ninda (Stripe)
+//   - "tarjeta"        → solo muestra el link de pago de Stripe
 //   - "transferencia"  → solo muestra los datos SPEI
 //   - "click"          → solo muestra el link de Click
 //   - "payme"          → solo muestra el link de Payme
@@ -253,9 +249,6 @@ func BuildPaymentMessage(servicio string, precio float64, paymentMethod string, 
 	hasClick := cfg.ClickEnabled && cfg.ClickMerchantID != "" && cfg.ClickServiceID != ""
 	hasPayme := cfg.PaymeEnabled && cfg.PaymeMerchantID != ""
 
-	attomosURL := os.Getenv("ATTOMOS_API_URL")
-	branchID := os.Getenv("BRANCH_ID")
-
 	// ── Efectivo: mensaje corto, sin opciones digitales ─────────────────────
 	if paymentMethod == "efectivo" {
 		return "💵 *Pago en efectivo confirmado.* ¡Te esperamos pronto! 🙌"
@@ -263,7 +256,7 @@ func BuildPaymentMessage(servicio string, precio float64, paymentMethod string, 
 
 	// ── Validar que haya algo que mostrar ────────────────────────────────────
 	showSPEI := hasSPEI && (paymentMethod == "" || paymentMethod == "transferencia")
-	showStripe := hasTakeApp && (paymentMethod == "" || paymentMethod == "tarjeta")
+	showStripe := hasTakeApp && precio > 0 && (paymentMethod == "" || paymentMethod == "tarjeta")
 	showClick := hasClick && (paymentMethod == "" || paymentMethod == "click")
 	showPayme := hasPayme && (paymentMethod == "" || paymentMethod == "payme")
 
@@ -295,16 +288,12 @@ func BuildPaymentMessage(servicio string, precio float64, paymentMethod string, 
 		sb.WriteString("\n")
 	}
 
-	// ── Tarjeta vía Ninda ────────────────────────────────────────────────────
-	if showStripe && attomosURL != "" && branchID != "" {
-		nindaURL := fmt.Sprintf(
-			"%s/ninda/%s?item=%s",
-			attomosURL,
-			branchID,
-			url.QueryEscape(servicio),
-		)
-		sb.WriteString("💳 *Pagar con tarjeta*\n")
-		sb.WriteString(fmt.Sprintf("   👉 %s\n", nindaURL))
+	// ── Tarjeta: link de pago de Stripe (lo crea el backend) ────────────────
+	if showStripe {
+		if link, err := CreateBotCheckoutURL("", "", []OrderItem{{Title: servicio, Quantity: 1, Price: precio}}); err == nil && link != "" {
+			sb.WriteString("💳 *Pagar con tarjeta*\n")
+			sb.WriteString(fmt.Sprintf("   👉 %s\n", link))
+		}
 	}
 
 	if (showStripe) && (showClick || showPayme) {

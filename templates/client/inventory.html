@@ -1,17 +1,17 @@
 {{/* Inventario (sidebar → Inventario). Una sola plantilla con las 4 pestañas
-     de Avante (Artículos · Departamentos · Ajustes · Movimientos); cada ruta
+     de Avante (Artículos · Categorías · Ajustes · Movimientos); cada ruta
      /inventory/<pestaña> la renderiza con su .InvTab. */}}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{if eq .InvTab "departamentos"}}Departamentos{{else if eq .InvTab "ajustes"}}Ajustes{{else if eq .InvTab "movimientos"}}Movimientos{{else}}Artículos{{end}} — Inventario · Attomos</title>
+    <title>{{if eq .InvTab "categorias"}}Categorías{{else if eq .InvTab "ajustes"}}Ajustes{{else if eq .InvTab "movimientos"}}Movimientos{{else}}Artículos{{end}} — Inventario · Attomos</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/static/images/attomos-favicon.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/images/attomos-favicon.png">
     <link href="https://cdn.lineicons.com/4.0/lineicons.css" rel="stylesheet" />
     <link rel="stylesheet" href="/static/css/client/sidebar.css">
-    <link rel="stylesheet" href="/static/css/client/inventory.css?v=8">
+    <link rel="stylesheet" href="/static/css/client/inventory.css?v=9">
     <link rel="stylesheet" href="/static/css/client/ios27-panel.css?v=5">
     <link rel="stylesheet" href="/static/css/client/attomos-skin.css?v=1">
 </head>
@@ -42,7 +42,7 @@
 {{if not .Optica}}
     <nav class="inv-seg inv-subnav" aria-label="Secciones de inventario">
       <a href="/inventory/articulos" class="{{if eq .InvTab "articulos"}}is-on{{end}}">Artículos</a>
-      <a href="/inventory/departamentos" class="{{if eq .InvTab "departamentos"}}is-on{{end}}">Departamentos</a>
+      <a href="/inventory/categorias" class="{{if eq .InvTab "categorias"}}is-on{{end}}">Categorías</a>
       <a href="/inventory/ajustes" class="{{if eq .InvTab "ajustes"}}is-on{{end}}">Ajustes</a>
       <a href="/inventory/movimientos" class="{{if eq .InvTab "movimientos"}}is-on{{end}}">Movimientos</a>
     </nav>
@@ -84,7 +84,6 @@
             </div>
           </div>
           <div class="inv-filter-selects">
-            <div class="inv-filter-select" id="fDepartamento"></div>
             <div class="inv-filter-select" id="fCategoria"></div>
           </div>
         </div>
@@ -106,7 +105,7 @@
               <tr>
                 {{if .IsOwner}}<th class="inv-mv-sel"><input type="checkbox" id="artSelAll" aria-label="Seleccionar todos los de la lista"></th>{{end}}
                 <th>Clave / Descripción</th>
-                <th class="c-dep">Departamento · Categoría</th>
+                <th class="c-dep">Categoría</th>
                 <th class="num">Exist.</th>
                 <th class="num">Precio</th>
               </tr>
@@ -192,21 +191,15 @@
             </label>
           </div>
           {{else}}
-          <!-- Otros giros: clave y clave alterna (código de barras) a mano.
+          <!-- Otros giros: la clave (o el código de barras) a mano.
                Los ids de la clave automática existen ocultos para el JS. -->
-          <div class="staff-form-row">
-            <div class="staff-field inv-clave-field">
-              <span>Clave <em id="aClaveHint"></em></span>
-              <div class="inv-clave-wrap">
-                <input type="text" id="aClave" maxlength="60" required placeholder="Ej. CAM-AZ-M" spellcheck="false">
-                <button type="button" class="inv-clave-q" id="aClaveHelpBtn" hidden>?</button>
-              </div>
-              <div class="inv-clave-help" id="aClaveHelp" hidden><div id="aClaveParts"></div><div id="aClaveMode"></div></div>
+          <div class="staff-field inv-clave-field">
+            <span>Clave <em id="aClaveHint"></em></span>
+            <div class="inv-clave-wrap">
+              <input type="text" id="aClave" maxlength="60" required placeholder="Ej. CAM-AZ-M o 7501234567890" spellcheck="false">
+              <button type="button" class="inv-clave-q" id="aClaveHelpBtn" hidden>?</button>
             </div>
-            <label class="staff-field">
-              <span>Clave alterna <em>(opcional)</em></span>
-              <input type="text" id="aClaveAlt" maxlength="60" placeholder="Ej. 7501234567890" spellcheck="false">
-            </label>
+            <div class="inv-clave-help" id="aClaveHelp" hidden><div id="aClaveParts"></div><div id="aClaveMode"></div></div>
           </div>
           <div hidden>
             <label id="aMarcaField"><input type="text" id="aMarca"></label>
@@ -217,15 +210,9 @@
             <span>Descripción</span>
             <input type="text" id="aDesc" maxlength="200" required placeholder="Ej. {{if .Optica}}ARMAZÓN GUESS PASTA ROJO{{else}}CAMISA AZUL TALLA M{{end}}">
           </label>
-          <div class="staff-form-row">
-            <div class="staff-field">
-              <span>Departamento</span>
-              <div id="aDepartamento"></div>
-            </div>
-            <div class="staff-field">
-              <span>Categoría</span>
-              <div id="aCategoria"></div>
-            </div>
+          <div class="staff-field">
+            <span>Categoría</span>
+            <div id="aCategoria"></div>
           </div>
           {{/* Solo ópticas: tipo de armazón, mica, color y material */}}
           <div class="inv-arm" id="aArmazon"{{if not .Optica}} hidden{{end}}>
@@ -233,6 +220,11 @@
               <div class="staff-field">
                 <span>Tipo de armazón <em>(opcional)</em></span>
                 <div id="aTipoArm"></div>
+                <div class="inv-color-new" id="aTipoNew" hidden>
+                  <input type="text" id="aTipoName" maxlength="60" placeholder="Nombre (ej. Rectangular)">
+                  <button type="button" class="inv-btn-ghost" id="aTipoCancel">Cancelar</button>
+                  <button type="button" class="btn solid small" id="aTipoAdd">Agregar</button>
+                </div>
               </div>
               <div class="staff-field">
                 <span>Mica</span>
@@ -363,14 +355,14 @@
             <!-- se llena con JS -->
           </div>
           <input type="file" id="aFotoInput" accept="image/jpeg,image/png,image/webp,image/*" multiple hidden>
-          <p class="inv-hint" id="aFotosHint">Las fotos también las enseñan tu agente y Comy. Hasta 6 fotos por artículo (JPG, PNG o WEBP). También puedes <strong>arrastrarlas y soltarlas</strong> aquí. La <strong>principal</strong> es la que se muestra primero; toca la estrella para cambiarla.</p>
+          <p class="inv-hint" id="aFotosHint">Las fotos también las enseñan tu agente y tu página de negocio. Hasta 6 fotos por artículo (JPG, PNG o WEBP). También puedes <strong>arrastrarlas y soltarlas</strong> aquí. La <strong>principal</strong> es la que se muestra primero; toca la estrella para cambiarla.</p>
         </div>
-        <!-- Venta: cómo lo ofrecen tu agente y Comy -->
+        <!-- Venta: cómo lo ofrecen tu agente y tu página de negocio -->
         <div class="inv-tabpane" data-pane="venta">
           <label class="inv-check inv-venta-switch">
             <input type="checkbox" id="aVentaOn" checked>
             <span class="inv-check-box"></span>
-            <span><strong>Lo ofrecen tu agente y Comy</strong><small>Apágalo para venderlo solo en el Punto de venta.</small></span>
+            <span><strong>Lo ofrecen tu agente y tu página</strong><small>Apágalo para venderlo solo en el Punto de venta.</small></span>
           </label>
           <div class="inv-venta-body" id="aVentaBody">
             <div class="staff-form-row">
@@ -392,7 +384,7 @@
               <label class="inv-check is-inline">
                 <input type="checkbox" id="aPromoOn">
                 <span class="inv-check-box"></span>
-                <span><strong>Promoción</strong><small>Tu agente y Comy la ofrecen a este precio hasta la fecha de fin.</small></span>
+                <span><strong>Promoción</strong><small>Tu agente y tu página la ofrecen a este precio hasta la fecha de fin.</small></span>
               </label>
               <div class="inv-promo-fields" id="aPromoFields">
                 <div class="inv-promo-inner">
@@ -709,10 +701,6 @@
     </div>
     <div class="admin-modal-body">
       <form class="staff-form" id="catForm" novalidate autocomplete="off">
-        <div class="staff-field">
-          <span>Departamento</span>
-          <div id="cDepartamento"></div>
-        </div>
         <label class="staff-field">
           <span>Categoría</span>
           <input type="text" id="cNombre" maxlength="60" placeholder="Ej. {{if .Optica}}PASTA GUESS ROJO{{else}}BEBIDAS FRÍAS{{end}}">
@@ -731,101 +719,95 @@
   </div>
 </div>
 
-{{else if eq .InvTab "departamentos"}}
-{{/* ===================== PESTAÑA: DEPARTAMENTOS ===================== */}}
-  <main class="inv-page" id="invDepartamentos" data-inv-base="{{.InvBase}}" data-can-cost="{{if .CanCost}}1{{end}}" data-optica="{{if .Optica}}1{{end}}" data-business="{{.BusinessName}}">
+{{else if eq .InvTab "categorias"}}
+{{/* ===================== PESTAÑA: CATEGORÍAS ===================== */}}
+  <main class="inv-page" id="invCategorias" data-inv-base="{{.InvBase}}" data-can-cost="{{if .CanCost}}1{{end}}" data-optica="{{if .Optica}}1{{end}}" data-business="{{.BusinessName}}">
     <div class="admin-header">
       <div>
-        <h1><svg class="header-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Departamentos y categorías</span></h1>
-        <p>Cómo se clasifican los artículos: cada departamento tiene sus categorías. Sirve para filtrar el catálogo, hacer conteos por partes y ver reportes.</p>
+        <h1><svg class="header-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg><span>Categorías</span></h1>
+        <p>Cómo se clasifican los artículos. Sirve para filtrar el catálogo, hacer conteos por partes, poner el mismo precio o promoción a varios y ver reportes.</p>
       </div>
 
 {{if not .Optica}}
     <nav class="inv-seg inv-subnav" aria-label="Secciones de inventario">
       <a href="/inventory/articulos" class="{{if eq .InvTab "articulos"}}is-on{{end}}">Artículos</a>
-      <a href="/inventory/departamentos" class="{{if eq .InvTab "departamentos"}}is-on{{end}}">Departamentos</a>
+      <a href="/inventory/categorias" class="{{if eq .InvTab "categorias"}}is-on{{end}}">Categorías</a>
       <a href="/inventory/ajustes" class="{{if eq .InvTab "ajustes"}}is-on{{end}}">Ajustes</a>
       <a href="/inventory/movimientos" class="{{if eq .InvTab "movimientos"}}is-on{{end}}">Movimientos</a>
     </nav>
 {{end}}
     </div>
 
-    <div class="inv-two">
-      <section class="admin-panel inv-dep-panel">
-        <div class="inv-panel-head">
-          <h2>Departamentos</h2>
-          <small id="depCount"></small>
+    <section class="admin-panel inv-cat-panel inv-cat-solo">
+      <div class="inv-panel-head">
+        <div>
+          <h2>Categorías</h2>
+          <small id="catSub"></small>
         </div>
-        <form class="inv-add-row" id="depForm" autocomplete="off">
-          <input type="text" id="depNombre" maxlength="60" placeholder="Nuevo departamento (ej. ACCESORIOS)">
-          <button type="submit" class="inv-add-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
-        </form>
-        <div class="inv-dep-list" id="depList"><p class="inv-empty">Cargando…</p></div>
-      </section>
-
-      <section class="admin-panel inv-cat-panel">
-        <div class="inv-panel-head">
-          <div>
-            <h2 id="catHead">Categorías</h2>
-            <small id="catSub"></small>
+        <div class="search-box inv-cat-search">
+          <div class="search-box-glow"></div>
+          <div class="search-box-inner">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="catBuscar" placeholder="Buscar categoría…" autocomplete="off" spellcheck="false">
           </div>
-          <a class="inv-btn-ghost" id="catVerArts" href="{{.InvBase}}/articulos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>Ver sus artículos</a>
         </div>
-        <form class="inv-cat-form" id="depCatForm" autocomplete="off">
-          <input type="text" id="catNombre" maxlength="60" placeholder="Nueva categoría (ej. {{if .Optica}}PASTA GUESS ROJO{{else}}BEBIDAS FRÍAS{{end}})">
-          <input type="number" id="catComision" min="0" max="100" step="0.01" inputmode="decimal" placeholder="Comisión %">
-          <button type="submit" class="inv-add-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
-        </form>
-        <div class="inv-table-wrap is-auto">
-          <table class="inv-mini-table">
-            <thead><tr><th>Categoría</th><th class="num">Comisión</th><th class="num">Artículos</th><th class="act"></th></tr></thead>
-            <tbody id="catBody"></tbody>
-          </table>
-          <p class="inv-empty" id="catEmpty" hidden></p>
+      </div>
+      <form class="inv-cat-form" id="catNewForm" autocomplete="off">
+        <input type="text" id="catNombre" maxlength="60" placeholder="Nueva categoría (ej. {{if .Optica}}PASTA GUESS ROJO{{else}}BEBIDAS FRÍAS{{end}})">
+        <input type="number" id="catComision" min="0" max="100" step="0.01" inputmode="decimal" placeholder="Comisión %">
+        <button type="submit" class="inv-add-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
+      </form>
+      <div class="inv-table-wrap is-auto">
+        <table class="inv-mini-table">
+          <thead><tr><th>Categoría</th><th class="num">Comisión</th><th class="num">Artículos</th><th class="act"></th></tr></thead>
+          <tbody id="catBody"></tbody>
+        </table>
+        <p class="inv-empty" id="catEmpty" hidden></p>
+      </div>
+    </section>
+
+{{if .Optica}}
+    <section class="admin-panel inv-cat-panel inv-cat-solo" id="tipoPanel">
+      <div class="inv-panel-head">
+        <div>
+          <h2>Tipos de armazón</h2>
+          <small id="tipoSub"></small>
         </div>
-      </section>
-    </div>
+      </div>
+      <p class="inv-tipo-note">Los que eliges en cada armazón (Artículos → Editar). Tu agente también los usa cuando el cliente busca armazones.</p>
+      <form class="inv-cat-form is-tipo" id="tipoForm" autocomplete="off">
+        <input type="text" id="tipoNombre" maxlength="60" placeholder="Nuevo tipo de armazón (ej. Rectangular)">
+        <button type="submit" class="inv-add-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>
+      </form>
+      <div class="inv-table-wrap is-auto">
+        <table class="inv-mini-table">
+          <thead><tr><th>Tipo</th><th class="num">Artículos</th><th class="act"></th></tr></thead>
+          <tbody id="tipoBody"></tbody>
+        </table>
+        <p class="inv-empty" id="tipoEmpty" hidden></p>
+      </div>
+    </section>
+{{end}}
   </main>
   </div><!-- /content-wrapper -->
   </div><!-- /main-content -->
 </div><!-- /app-container -->
 
-<!-- ================= Modal: confirmar borrado ================= -->
-<div class="admin-modal-overlay" id="depDelModal">
-  <div class="admin-modal-card inv-confirm-card" role="dialog" aria-modal="true" aria-labelledby="depDelTitle">
+<!-- ================= Modal: confirmar borrado (categoría o tipo) ================= -->
+<div class="admin-modal-overlay" id="catDelModal">
+  <div class="admin-modal-card inv-confirm-card" role="dialog" aria-modal="true" aria-labelledby="catDelTitle">
     <div class="admin-modal-head">
-      <h3 id="depDelTitle">Borrar</h3>
+      <h3 id="catDelTitle">Borrar categoría</h3>
       <button type="button" class="admin-modal-close" data-close-modal aria-label="Cerrar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
     <div class="admin-modal-body">
-      <p class="inv-confirm-text" id="depDelText"></p>
-      <p class="staff-error" id="depDelError"></p>
+      <p class="inv-confirm-text" id="catDelText"></p>
+      <p class="staff-error" id="catDelError"></p>
       <div class="staff-form-actions">
         <button type="button" class="btn small" data-close-modal>Cancelar</button>
-        <button type="button" class="btn solid small inv-btn-danger" id="depDelOk">Sí, borrar</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ================= Modal: mover categoría a otro departamento ================= -->
-<div class="admin-modal-overlay" id="moveModal">
-  <div class="admin-modal-card inv-confirm-card" role="dialog" aria-modal="true" aria-labelledby="moveTitle">
-    <div class="admin-modal-head">
-      <h3 id="moveTitle">Mover categoría</h3>
-      <button type="button" class="admin-modal-close" data-close-modal aria-label="Cerrar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="admin-modal-body">
-      <p class="inv-confirm-text" id="moveText"></p>
-      <div class="staff-field"><span>Nuevo departamento</span><div id="moveDep"></div></div>
-      <p class="staff-error" id="moveError"></p>
-      <div class="staff-form-actions">
-        <button type="button" class="btn small" data-close-modal>Cancelar</button>
-        <button type="button" class="btn solid small" id="moveOk">Mover</button>
+        <button type="button" class="btn solid small inv-btn-danger" id="catDelOk">Sí, borrar</button>
       </div>
     </div>
   </div>
@@ -843,7 +825,7 @@
 {{if not .Optica}}
     <nav class="inv-seg inv-subnav" aria-label="Secciones de inventario">
       <a href="/inventory/articulos" class="{{if eq .InvTab "articulos"}}is-on{{end}}">Artículos</a>
-      <a href="/inventory/departamentos" class="{{if eq .InvTab "departamentos"}}is-on{{end}}">Departamentos</a>
+      <a href="/inventory/categorias" class="{{if eq .InvTab "categorias"}}is-on{{end}}">Categorías</a>
       <a href="/inventory/ajustes" class="{{if eq .InvTab "ajustes"}}is-on{{end}}">Ajustes</a>
       <a href="/inventory/movimientos" class="{{if eq .InvTab "movimientos"}}is-on{{end}}">Movimientos</a>
     </nav>
@@ -870,7 +852,6 @@
           <div class="inv-pick-results" id="pickResults" role="listbox"></div>
         </div>
         <div class="inv-bulk">
-          <div class="inv-filter-select" id="bulkDep"></div>
           <div class="inv-filter-select" id="bulkCat"></div>
           <button type="button" class="inv-btn-ghost" id="bulkAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Agregar todos</button>
           <button type="button" class="inv-btn-ghost" id="hojaOpen" title="Imprime la lista para contar a mano"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Hoja de conteo</button>
@@ -900,7 +881,7 @@
           </thead>
           <tbody id="cntBody"></tbody>
         </table>
-        <p class="inv-empty" id="cntEmpty">Agrega artículos con el buscador (o todos los de un departamento) y escribe cuántos contaste.</p>
+        <p class="inv-empty" id="cntEmpty">Agrega artículos con el buscador (o todos los de una categoría) y escribe cuántos contaste.</p>
       </div>
 
       <div class="inv-count-foot">
@@ -927,11 +908,10 @@
             <span>¿Qué vas a contar?</span>
             <div class="inv-seg" id="scnAlcance">
               <button type="button" data-a="todo" class="is-on">Todo el inventario</button>
-              <button type="button" data-a="depto">Un departamento</button>
+              <button type="button" data-a="depto">Una categoría</button>
             </div>
           </div>
           <div class="inv-hoja-row" id="scnDeptoRow" hidden>
-            <div class="inv-filter-select" id="scnDep"></div>
             <div class="inv-filter-select" id="scnCat"></div>
           </div>
           <p class="scn-start-info" id="scnStartInfo">Cargando artículos…</p>
@@ -1097,12 +1077,11 @@
       <div class="inv-hoja-field">
         <span>Artículos</span>
         <div class="inv-seg" id="hojaFuente">
-          <button type="button" data-f="depto" class="is-on">Por departamento</button>
+          <button type="button" data-f="depto" class="is-on">Por categoría</button>
           <button type="button" data-f="conteo">Los del conteo</button>
         </div>
       </div>
       <div class="inv-hoja-row" id="hojaDeptoRow">
-        <div class="inv-filter-select" id="hojaDep"></div>
         <div class="inv-filter-select" id="hojaCat"></div>
       </div>
       <div class="inv-hoja-field">
@@ -1155,7 +1134,7 @@
 {{if not .Optica}}
     <nav class="inv-seg inv-subnav" aria-label="Secciones de inventario">
       <a href="/inventory/articulos" class="{{if eq .InvTab "articulos"}}is-on{{end}}">Artículos</a>
-      <a href="/inventory/departamentos" class="{{if eq .InvTab "departamentos"}}is-on{{end}}">Departamentos</a>
+      <a href="/inventory/categorias" class="{{if eq .InvTab "categorias"}}is-on{{end}}">Categorías</a>
       <a href="/inventory/ajustes" class="{{if eq .InvTab "ajustes"}}is-on{{end}}">Ajustes</a>
       <a href="/inventory/movimientos" class="{{if eq .InvTab "movimientos"}}is-on{{end}}">Movimientos</a>
     </nav>
@@ -1304,7 +1283,7 @@
 <script src="/static/js/client/sidebar.js"></script>
 <script src="/static/js/client/subnav-tabs.js?v=4"></script>
 <script src="/static/js/client/live.js?v=1"></script>
-<script src="/static/js/client/inventory.js?v=15" data-subnav-page></script>
+<script src="/static/js/client/inventory.js?v=16" data-subnav-page></script>
 <script src="/static/js/client/ios27-panel.js?v=4"></script>
 </body>
 </html>

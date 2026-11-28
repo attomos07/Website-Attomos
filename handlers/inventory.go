@@ -9,10 +9,8 @@ package handlers
 //	PUT    /api/inventario/articulos/:id           editar artículo (no cambia la existencia)
 //	DELETE /api/inventario/articulos/:id           eliminar (solo con existencia 0)
 //	POST   /api/inventario/articulos/:id/ajustar   entrada / salida / fijar existencia
-//	GET    /api/inventario/departamentos           departamentos con sus categorías
-//	POST   /api/inventario/departamentos           nuevo departamento
-//	PUT    /api/inventario/departamentos/:id       renombrar
-//	DELETE /api/inventario/departamentos/:id       borrar (sin artículos)
+//	GET    /api/inventario/departamentos           (interno) departamentos con sus categorías
+//	GET    /api/inventario/categorias              categorías (una sola lista)
 //	POST   /api/inventario/categorias              nueva categoría
 //	PUT    /api/inventario/categorias/:id          editar categoría
 //	DELETE /api/inventario/categorias/:id          borrar (sin artículos)
@@ -21,6 +19,7 @@ package handlers
 //	POST   /api/inventario/ajustes                 aplicar inventario físico
 //	GET    /api/inventario/movimientos?item=&desde=&hasta=&tipo=&q=   kárdex
 //	GET    /api/inventario/tipos-armazon | colores | materiales        (solo ópticas)
+//	POST/PUT/DELETE /api/inventario/tipos-armazon[/:id]                (solo ópticas)
 //
 // Todo va filtrado por el usuario de la sesión (el dueño del negocio).
 
@@ -180,7 +179,7 @@ func invPage(file, tab string) gin.HandlerFunc {
 
 var (
 	InventoryItemsPage       = invPage("inventory.html", "articulos")
-	InventoryDepartmentsPage = invPage("inventory.html", "departamentos")
+	InventoryCategoriesPage  = invPage("inventory.html", "categorias")
 	InventoryAdjustmentsPage = invPage("inventory.html", "ajustes")
 	InventoryMovementsPage   = invPage("inventory.html", "movimientos")
 )
@@ -256,7 +255,7 @@ type invItemBody struct {
 	ColoresExtra   []string `json:"colores_extra"`
 	MicaTipo       string   `json:"mica_tipo"`
 	Materiales     []string `json:"materiales"`
-	// Venta (agente y Comy)
+	// Venta (agente y página del negocio)
 	VentaOculta      bool    `json:"venta_oculta"`
 	VentaTitulo      string  `json:"venta_titulo"`
 	VentaDescripcion string  `json:"venta_descripcion"`
@@ -667,9 +666,6 @@ func bindInvCategory(c *gin.Context) (models.InvCategory, bool) {
 	}
 	n := models.NormalizeInvName(in.Nombre)
 	switch {
-	case in.DepartamentoID <= 0:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Elige el departamento."})
-		return models.InvCategory{}, false
 	case n == "":
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Escribe el nombre de la categoría."})
 		return models.InvCategory{}, false
@@ -686,7 +682,7 @@ func bindInvCategory(c *gin.Context) (models.InvCategory, bool) {
 func invCategoryErr(c *gin.Context, where string, err error, nombre string) {
 	switch {
 	case errors.Is(err, models.ErrInvCatDuplicate):
-		c.JSON(http.StatusConflict, gin.H{"error": "Ya existe la categoría " + nombre + " en ese departamento."})
+		c.JSON(http.StatusConflict, gin.H{"error": "Ya existe la categoría " + nombre + "."})
 	case errors.Is(err, models.ErrInvDeptNotFound):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Ese departamento ya no existe."})
 	case errors.Is(err, models.ErrInvCatNotFound):
@@ -696,7 +692,20 @@ func invCategoryErr(c *gin.Context, where string, err error, nombre string) {
 	}
 }
 
-// InvCreateCategory — POST /api/inventario/categorias {departamento_id, nombre, comision}
+// InvListCategories — GET /api/inventario/categorias → { categorias }
+// Una sola lista (ya no se usan departamentos).
+func InvListCategories(c *gin.Context) {
+	uid := invUserID(c)
+	models.EnsureInventorySeed(uid, invIsOptica(uid))
+	cats, err := models.ListInvCategories(uid)
+	if err != nil {
+		invFail(c, "ListCategories", err, "No se pudieron cargar las categorías.")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"categorias": cats})
+}
+
+// InvCreateCategory — POST /api/inventario/categorias {nombre, comision}
 func InvCreateCategory(c *gin.Context) {
 	cat, ok := bindInvCategory(c)
 	if !ok {
@@ -906,12 +915,103 @@ func InvFrameTypes(c *gin.Context) {
 	if !invOnlyOptica(c) {
 		return
 	}
-	items, err := models.ListInvFrameTypes(invUserID(c))
+	items, err := models.ListInvFrameTypesWithCount(invUserID(c))
 	if err != nil {
 		invFail(c, "FrameTypes", err, "No se pudieron cargar los tipos de armazón.")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func invFrameTypeName(c *gin.Context) (string, bool) {
+	var b struct {
+		Nombre string `json:"nombre"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Datos inválidos."})
+		return "", false
+	}
+	n := strings.Join(strings.Fields(b.Nombre), " ")
+	if n == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Escribe el nombre del tipo de armazón."})
+		return "", false
+	}
+	if len([]rune(n)) > 60 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "El nombre es muy largo (máximo 60 caracteres)."})
+		return "", false
+	}
+	return n, true
+}
+
+func invFrameTypeErr(c *gin.Context, where string, err error) {
+	switch {
+	case errors.Is(err, models.ErrInvFrameTypeDuplicate):
+		c.JSON(http.StatusConflict, gin.H{"error": "Ya existe ese tipo de armazón."})
+	case errors.Is(err, models.ErrInvFrameTypeNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "Ese tipo de armazón ya no existe."})
+	case errors.Is(err, models.ErrInvFrameTypeInUse):
+		c.JSON(http.StatusConflict, gin.H{"error": "No se puede borrar: hay artículos con ese tipo. Cámbialos primero (en Artículos → Editar)."})
+	case errors.Is(err, models.ErrInvFrameTypeLast):
+		c.JSON(http.StatusConflict, gin.H{"error": "Debe quedar al menos un tipo de armazón."})
+	default:
+		invFail(c, where, err, "No se pudo guardar el tipo de armazón.")
+	}
+}
+
+// InvCreateFrameType — POST /api/inventario/tipos-armazon {nombre}
+func InvCreateFrameType(c *gin.Context) {
+	if !invOnlyOptica(c) {
+		return
+	}
+	n, ok := invFrameTypeName(c)
+	if !ok {
+		return
+	}
+	t, err := models.CreateInvFrameType(invUserID(c), n)
+	if err != nil {
+		invFrameTypeErr(c, "CreateFrameType", err)
+		return
+	}
+	invNotifyBots(invUserID(c))
+	c.JSON(http.StatusCreated, gin.H{"item": t})
+}
+
+// InvRenameFrameType — PUT /api/inventario/tipos-armazon/:id {nombre}
+func InvRenameFrameType(c *gin.Context) {
+	if !invOnlyOptica(c) {
+		return
+	}
+	id, ok := invID(c)
+	if !ok {
+		return
+	}
+	n, ok := invFrameTypeName(c)
+	if !ok {
+		return
+	}
+	t, err := models.RenameInvFrameType(invUserID(c), id, n)
+	if err != nil {
+		invFrameTypeErr(c, "RenameFrameType", err)
+		return
+	}
+	invNotifyBots(invUserID(c))
+	c.JSON(http.StatusOK, gin.H{"item": t})
+}
+
+// InvDeleteFrameType — DELETE /api/inventario/tipos-armazon/:id
+func InvDeleteFrameType(c *gin.Context) {
+	if !invOnlyOptica(c) {
+		return
+	}
+	id, ok := invID(c)
+	if !ok {
+		return
+	}
+	if err := models.DeleteInvFrameType(invUserID(c), id); err != nil {
+		invFrameTypeErr(c, "DeleteFrameType", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 // InvListColors — GET /api/inventario/colores (paleta).
