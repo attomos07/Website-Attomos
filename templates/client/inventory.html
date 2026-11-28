@@ -240,13 +240,6 @@
               <div class="inv-color-sum" id="aColorSum"></div>
               <div class="inv-palette" id="aPalette" role="group" aria-label="Colores"></div>
               <div class="inv-color-new" id="aColorNew" hidden>
-                <div class="inv-seg inv-mat-ident" id="aMatIdent" role="radiogroup" aria-label="Identificador de la clave">
-                  <button type="button" data-ident="ARMT" role="radio">Metal · ARMT</button>
-                  <button type="button" data-ident="ARZL" role="radio">Pasta · ARZL</button>
-                </div>
-                {{/* Subidentificador: no va en la clave; agrupa las ventas en el reporte de Ventas. */}}
-                <input type="text" id="aMatSub" class="inv-mat-sub" maxlength="30" placeholder="Subidentificador (ej. ACETATO, TR90, TITANIO)" spellcheck="false" autocapitalize="characters">
-                <p class="inv-mat-sub-hint">El subidentificador no va en la clave: sirve para ver en el reporte de Ventas de qué se vende más.</p>
                 <input type="color" id="aColorHex" value="#888888" aria-label="Tono del color">
                 <input type="text" id="aColorName" maxlength="30" placeholder="Nombre (ej. Verde menta)">
                 <button type="button" class="inv-btn-ghost" id="aColorCancel">Cancelar</button>
@@ -258,6 +251,13 @@
               <div class="inv-palette inv-mats" id="aMats" role="group" aria-label="Materiales"></div>
               <div class="inv-color-new" id="aMatNew" hidden>
                 <input type="text" id="aMatName" maxlength="30" placeholder="Nombre (ej. Titanio flexible)">
+                <div class="inv-seg inv-mat-ident" id="aMatIdent" role="radiogroup" aria-label="Identificador de la clave">
+                  <button type="button" data-ident="ARMT" role="radio">Metal · ARMT</button>
+                  <button type="button" data-ident="ARZL" role="radio">Pasta · ARZL</button>
+                </div>
+                {{/* Subidentificador: no va en la clave; agrupa las ventas en el reporte de Ventas. */}}
+                <input type="text" id="aMatSub" class="inv-mat-sub" maxlength="30" placeholder="Subidentificador (ej. ACETATO, TR90, TITANIO)" spellcheck="false" autocapitalize="characters">
+                <p class="inv-mat-sub-hint">El subidentificador no va en la clave: sirve para ver en el reporte de Ventas de qué se vende más.</p>
                 <button type="button" class="inv-btn-ghost" id="aMatCancel">Cancelar</button>
                 <button type="button" class="btn solid small" id="aMatAdd">Agregar</button>
               </div>
