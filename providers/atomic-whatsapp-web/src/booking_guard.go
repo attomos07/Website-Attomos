@@ -81,7 +81,8 @@ func handleBookingRejection(state *UserState, e *BookingRejected, requestedDate 
 	state.IsAskingForEmail = false
 
 	var b strings.Builder
-	b.WriteString("😕 " + e.Msg)
+	b.WriteString("😕 ")
+	b.WriteString(e.Msg)
 	if len(e.Suggestions) > 0 {
 		horas := make([]string, 0, len(e.Suggestions))
 		for _, h := range e.Suggestions {

@@ -305,16 +305,6 @@ var HORARIOS = []string{
 	"7:00 PM",
 }
 
-// getHorarios retorna los horarios disponibles del negocio (calculados desde config o fallback)
-func getHorarios() []string {
-	if businessConfig != nil {
-		// Si hay Schedule configurado, generar horarios dinámicamente
-		// (por simplicidad usamos HORARIOS fijo por ahora)
-		return HORARIOS
-	}
-	return HORARIOS
-}
-
 // COLUMNAS_DIAS mapeo de día de la semana a columna de Sheets
 var COLUMNAS_DIAS = map[string]string{
 	"lunes":     "B",

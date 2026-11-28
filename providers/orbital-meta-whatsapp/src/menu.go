@@ -90,12 +90,6 @@ func getMenuState(phone string) *menuState {
 	return st
 }
 
-func resetMenuState(phone string) {
-	menuStatesMu.Lock()
-	delete(menuStates, phone)
-	menuStatesMu.Unlock()
-}
-
 // ── Envío (y aviso al CRM en vivo) ─────────────────────────────────
 
 type menuOut struct {
@@ -412,15 +406,21 @@ func menuServicesText() string {
 	var b strings.Builder
 	b.WriteString("💼 *Servicios*\n")
 	for _, s := range svcs {
-		b.WriteString("\n• *" + s.Title + "*")
+		b.WriteString("\n• *")
+		b.WriteString(s.Title)
+		b.WriteString("*")
 		if p := menuPrice(s.Price); p != "" {
-			b.WriteString(" — " + p)
+			b.WriteString(" — ")
+			b.WriteString(p)
 		}
 		if s.Duration > 0 {
-			b.WriteString(" (" + FormatDuration(s.Duration) + ")")
+			b.WriteString(" (")
+			b.WriteString(FormatDuration(s.Duration))
+			b.WriteString(")")
 		}
 		if d := strings.TrimSpace(s.Description); d != "" {
-			b.WriteString("\n  " + clip(d, 120))
+			b.WriteString("\n  ")
+			b.WriteString(clip(d, 120))
 		}
 	}
 	return clip(b.String(), 1024)
@@ -489,12 +489,15 @@ func menuLocationText() string {
 		return "Por ahora no tengo la dirección. Toca *Menú* para ver otras opciones."
 	}
 	var b strings.Builder
-	b.WriteString("📍 *Ubicación*\n" + addr)
+	b.WriteString("📍 *Ubicación*\n")
+	b.WriteString(addr)
 	if l.BetweenStreets != "" {
-		b.WriteString("\nEntre " + l.BetweenStreets)
+		b.WriteString("\nEntre ")
+		b.WriteString(l.BetweenStreets)
 	}
 	if l.Instructions != "" {
-		b.WriteString("\n" + l.Instructions)
+		b.WriteString("\n")
+		b.WriteString(l.Instructions)
 	}
 	maps := strings.TrimSpace(l.GoogleMapsURL)
 	if maps == "" {
@@ -503,7 +506,8 @@ func menuLocationText() string {
 	if maps == "" {
 		maps = "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(addr)
 	}
-	b.WriteString("\n\n🗺 " + maps)
+	b.WriteString("\n\n🗺 ")
+	b.WriteString(maps)
 	return b.String()
 }
 
@@ -685,11 +689,18 @@ func menuAskName(o menuOut, st *menuState) {
 func menuSummary(st *menuState) string {
 	var b strings.Builder
 	if st.Service != "" {
-		b.WriteString("💼 " + st.Service + "\n")
+		b.WriteString("💼 ")
+		b.WriteString(st.Service)
+		b.WriteString("\n")
 	}
-	b.WriteString("📅 " + menuCap(st.DateLabel) + "\n")
-	b.WriteString("🕐 " + bookingHora12(st.Time) + "\n")
-	b.WriteString("👤 " + st.Name)
+	b.WriteString("📅 ")
+	b.WriteString(menuCap(st.DateLabel))
+	b.WriteString("\n")
+	b.WriteString("🕐 ")
+	b.WriteString(bookingHora12(st.Time))
+	b.WriteString("\n")
+	b.WriteString("👤 ")
+	b.WriteString(st.Name)
 	return b.String()
 }
 

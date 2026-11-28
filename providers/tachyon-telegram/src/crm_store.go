@@ -57,6 +57,7 @@ func initCRMStore() {
 	crmStoreOnce.Do(func() {
 		path := crmStorePath()
 		dirty := false
+		readFailed := false
 		if f, err := os.Open(path); err == nil {
 			sc := bufio.NewScanner(f)
 			sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -68,11 +69,16 @@ func initCRMStore() {
 				}
 				crmStoreEvents = append(crmStoreEvents, e)
 			}
+			if err := sc.Err(); err != nil {
+				// No reescribir el archivo: se perdería el historial que no se alcanzó a leer.
+				log.Printf("⚠️  [CRM] Error leyendo el historial: %v", err)
+				readFailed = true
+			}
 			f.Close()
 		}
 
 		crmStoreMu.Lock()
-		if crmArchiveOldLocked() || dirty {
+		if !readFailed && (crmArchiveOldLocked() || dirty) {
 			crmRewriteLocked()
 		}
 		crmStoreMu.Unlock()

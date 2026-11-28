@@ -43,27 +43,7 @@ type UserState struct {
 var (
 	userStates = make(map[string]*UserState)
 	stateMutex sync.RWMutex
-
-	processedMsgs   = make(map[string]int64)
-	processedMsgsMu sync.Mutex
 )
-
-func isDuplicateMessage(msgID string) bool {
-	processedMsgsMu.Lock()
-	defer processedMsgsMu.Unlock()
-
-	now := time.Now().Unix()
-	for id, ts := range processedMsgs {
-		if now-ts > 60 {
-			delete(processedMsgs, id)
-		}
-	}
-	if _, seen := processedMsgs[msgID]; seen {
-		return true
-	}
-	processedMsgs[msgID] = now
-	return false
-}
 
 // GetUserState obtiene o crea el estado de un usuario
 func GetUserState(userID string) *UserState {
@@ -1035,7 +1015,8 @@ func buildMenuResponse() string {
 	}
 	sb.WriteString("¿Qué deseas ordenar? 😋 Tenemos:\n\n")
 	for _, line := range lines {
-		sb.WriteString(line + "\n")
+		sb.WriteString(line)
+		sb.WriteString("\n")
 	}
 	sb.WriteString("\n¿Cuánto quieres ordenar?")
 	return sb.String()
@@ -1511,7 +1492,7 @@ func saveAgencyRegistration(state *CitizenState, userID string) string {
 		ins.Nombre, ins.Curso, ins.Sede, ins.Fecha, cuposMsg)
 }
 
-func buildAgencyWelcome(userName string) string {
+func buildAgencyWelcome(_ string) string {
 	dep := ""
 	if AgencyCfg != nil {
 		dep = AgencyCfg.DepAcronym
@@ -1550,7 +1531,8 @@ func buildAgencyCourseDetail(c *AgencyCourse) string {
 		desc := strings.ReplaceAll(c.Description, "<br>", " ")
 		desc = strings.ReplaceAll(desc, "</p>", " ")
 		desc = strings.ReplaceAll(desc, "<p>", "")
-		sb.WriteString(strings.TrimSpace(desc) + "\n\n")
+		sb.WriteString(strings.TrimSpace(desc))
+		sb.WriteString("\n\n")
 	}
 	modMap := map[string]string{"presencial": "Presencial 🏫", "en-linea": "En línea 💻", "hibrido": "Híbrido 🔀"}
 	mod := modMap[c.Modalidad]

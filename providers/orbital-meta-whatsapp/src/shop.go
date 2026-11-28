@@ -240,9 +240,11 @@ func cartText(lines []cartLine) string {
 		if l.Qty > 1 {
 			b.WriteString(fmt.Sprintf(" ×%d", l.Qty))
 		}
-		b.WriteString(" — " + menuPrice(l.Price*float64(l.Qty)))
+		b.WriteString(" — ")
+		b.WriteString(menuPrice(l.Price * float64(l.Qty)))
 		if n := shopNoteShort(l.Note); n != "" {
-			b.WriteString("\n   " + n)
+			b.WriteString("\n   ")
+			b.WriteString(n)
 		}
 		b.WriteString("\n")
 	}
@@ -389,7 +391,7 @@ func shopItemList(o menuOut, st *menuState, ci, page int) {
 	o.list(label, "Elige uno para ver fotos, detalles y precio.", "Ver opciones", rows)
 }
 
-func shopPromoList(o menuOut, st *menuState, page int) {
+func shopPromoList(o menuOut, _ *menuState, page int) {
 	cat, err := shopLoad(false)
 	if err != nil {
 		shopUnavailable(o)
@@ -412,36 +414,52 @@ func shopCard(it shopItem) string {
 	if e == "" {
 		e = "🛍️"
 	}
-	b.WriteString(e + " *" + it.Title + "*")
+	b.WriteString(e)
+	b.WriteString(" *")
+	b.WriteString(it.Title)
+	b.WriteString("*")
 	if it.Tag != "" {
-		b.WriteString("  ·  " + it.Tag)
+		b.WriteString("  ·  ")
+		b.WriteString(it.Tag)
 	}
 	b.WriteString("\n")
 	if it.Marca != "" {
-		b.WriteString("\nMarca: " + it.Marca)
+		b.WriteString("\nMarca: ")
+		b.WriteString(it.Marca)
 	}
 	if it.TipoArmazon != "" {
-		b.WriteString("\nTipo: " + it.TipoArmazon)
+		b.WriteString("\nTipo: ")
+		b.WriteString(it.TipoArmazon)
 	}
 	if len(it.Colors) > 0 {
 		label := "Color"
 		if len(it.Colors) > 1 {
 			label = "Colores"
 		}
-		b.WriteString("\n" + label + ": " + strings.Join(it.Colors, ", "))
+		b.WriteString("\n")
+		b.WriteString(label)
+		b.WriteString(": ")
+		b.WriteString(strings.Join(it.Colors, ", "))
 	}
 	if len(it.Materials) > 0 {
-		b.WriteString("\nMaterial: " + strings.Join(it.Materials, ", "))
+		b.WriteString("\nMaterial: ")
+		b.WriteString(strings.Join(it.Materials, ", "))
 	}
 	if m := map[string]string{"oftalmico": "Oftálmica", "sol": "De sol"}[it.MicaTipo]; m != "" {
-		b.WriteString("\nMica: " + m)
+		b.WriteString("\nMica: ")
+		b.WriteString(m)
 	}
 	if it.Clave != "" && !it.Service {
-		b.WriteString("\nModelo/clave: " + it.Clave)
+		b.WriteString("\nModelo/clave: ")
+		b.WriteString(it.Clave)
 	}
-	b.WriteString("\n\n*Precio: " + menuPrice(it.Price) + "*")
+	b.WriteString("\n\n*Precio: ")
+	b.WriteString(menuPrice(it.Price))
+	b.WriteString("*")
 	if it.OriginalPrice > 0 {
-		b.WriteString(" ~" + menuPrice(it.OriginalPrice) + "~")
+		b.WriteString(" ~")
+		b.WriteString(menuPrice(it.OriginalPrice))
+		b.WriteString("~")
 		if it.PromoEnd != "" {
 			if t, err := time.Parse("2006-01-02", it.PromoEnd); err == nil {
 				b.WriteString(fmt.Sprintf("\n🎁 Promoción hasta el %d/%02d", t.Day(), int(t.Month())))
@@ -459,7 +477,8 @@ func shopCard(it shopItem) string {
 		}
 	}
 	if d := strings.TrimSpace(it.Description); d != "" {
-		b.WriteString("\n\n" + clip(d, 500))
+		b.WriteString("\n\n")
+		b.WriteString(clip(d, 500))
 	}
 	return b.String()
 }
@@ -748,10 +767,12 @@ func shopPlaceOrder(o menuOut, st *menuState, method string) {
 		var b strings.Builder
 		b.WriteString(fmt.Sprintf("🏦 *Datos para transferir*\n\nMonto: *%s*\nCLABE: *%s*", total, out.Clabe))
 		if out.Bank != "" {
-			b.WriteString("\nBanco: " + out.Bank)
+			b.WriteString("\nBanco: ")
+			b.WriteString(out.Bank)
 		}
 		if out.AccountName != "" {
-			b.WriteString("\nA nombre de: " + out.AccountName)
+			b.WriteString("\nA nombre de: ")
+			b.WriteString(out.AccountName)
 		}
 		b.WriteString(fmt.Sprintf("\nConcepto: %s\n\nCuando transfieras, *mándame aquí la foto del comprobante* 📸 y te confirmamos.", out.TrackingCode))
 		st.Step, st.OrderID = "receipt_photo", out.OrderID
