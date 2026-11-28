@@ -45,7 +45,7 @@ type crmEvent struct {
 // avisos generales del backend que no son por conversación (ej. "refresca tu
 // business_config"), que por eso no traen phone.
 type crmSendCommand struct {
-	Type  string `json:"type"` // "send" | "pause" | "resume" | "refresh_business_config"
+	Type  string `json:"type"` // "send" | "notify" | "pause" | "resume" | "refresh_business_config"
 	Phone string `json:"phone,omitempty"`
 	Text  string `json:"text,omitempty"`
 	// "history": el backend pide el historial guardado en este servidor.
@@ -168,6 +168,16 @@ func crmReadLoop(conn *websocket.Conn) {
 			continue
 		}
 		switch cmd.Type {
+		case "notify":
+			// Aviso automático del backend (pago confirmado, apartado
+			// vencido…): sale como mensaje del bot y NO lo pausa.
+			go func(cmd crmSendCommand) {
+				if err := SendMessageFromBot(cmd.Phone, cmd.Text); err != nil {
+					log.Printf("❌ [CRM] Aviso a %s: %v", cmd.Phone, err)
+					return
+				}
+				NotifyCRM("out", cmd.Phone, "", cmd.Text, "bot")
+			}(cmd)
 		case "send":
 			go handleCRMSendCommand(cmd)
 		case "pause":

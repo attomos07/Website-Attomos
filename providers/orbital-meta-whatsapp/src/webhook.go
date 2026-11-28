@@ -247,6 +247,22 @@ func processMessage(message *MetaInboundMessage, value *MetaChangeValue, client 
 
 	// Texto, o la opción que tocó en un botón / lista (modo con botones).
 	replyID, replyTitle := message.Reply()
+	if media, ok := message.Media(); ok && ButtonsModeActive() {
+		// Foto/PDF en modo con botones: comprobante de pago o receta.
+		senderName := "Cliente"
+		if len(value.Contacts) > 0 {
+			senderName = value.Contacts[0].Profile.Name
+		}
+		if err := client.MarkAsRead(message.ID); err != nil {
+			log.Printf("⚠️  Error marcando mensaje como leído: %v", err)
+		}
+		NotifyCRM("in", message.From, senderName, "📎 (archivo)", "customer")
+		if IsHumanControlled(message.From) {
+			return
+		}
+		HandleMenuMedia(client, message.From, senderName, media)
+		return
+	}
 	if message.Type != "text" && replyID == "" {
 		log.Printf("ℹ️  Mensaje de tipo '%s' ignorado", message.Type)
 		return

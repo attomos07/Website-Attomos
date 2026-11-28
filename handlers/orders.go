@@ -33,6 +33,7 @@ type OrderResponse struct {
 	CreatedAt       string            `json:"createdAt"`
 	TrackingCode    string            `json:"trackingCode"`
 	StockApplied    bool              `json:"stockApplied"`
+	Paid            bool              `json:"paid"`
 }
 
 // GetOrders devuelve todos los pedidos del usuario
@@ -268,6 +269,7 @@ func orderToResponse(o models.Order, agentNames map[uint]string) OrderResponse {
 		CreatedAt:       o.CreatedAt.Format("2006-01-02 15:04"),
 		TrackingCode:    o.TrackingCode,
 		StockApplied:    o.StockApplied,
+		Paid:            o.Paid,
 	}
 }
 

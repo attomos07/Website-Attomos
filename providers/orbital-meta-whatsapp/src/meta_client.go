@@ -94,6 +94,28 @@ type MetaInboundMessage struct {
 		Payload string `json:"payload"`
 		Text    string `json:"text"`
 	} `json:"button"`
+	// Foto o PDF que manda el cliente (comprobante de pago, receta).
+	Image    MetaInboundMedia `json:"image"`
+	Document MetaInboundMedia `json:"document"`
+}
+
+// MetaInboundMedia archivo recibido (se descarga con DownloadMedia).
+type MetaInboundMedia struct {
+	ID       string `json:"id"`
+	MimeType string `json:"mime_type"`
+	Caption  string `json:"caption"`
+	Filename string `json:"filename"`
+}
+
+// Media — el archivo que mandó (foto o documento), si mandó uno.
+func (m *MetaInboundMessage) Media() (MetaInboundMedia, bool) {
+	switch m.Type {
+	case "image":
+		return m.Image, m.Image.ID != ""
+	case "document":
+		return m.Document, m.Document.ID != ""
+	}
+	return MetaInboundMedia{}, false
 }
 
 // Reply id y texto de la opción elegida ("" si no es botón/lista).
@@ -315,6 +337,57 @@ func (c *MetaClient) SendImage(to, imageURL, caption string) error {
 
 	log.Printf("✅ Imagen enviada a %s: %s", to, imageURL)
 	return nil
+}
+
+// DownloadMedia baja un archivo que mandó el cliente (máx. 8 MB): primero
+// se pide su URL temporal a la Graph API y luego se descarga con el token.
+func (c *MetaClient) DownloadMedia(mediaID string) ([]byte, string, error) {
+	if !c.IsConfigured() {
+		return nil, "", fmt.Errorf("cliente Meta no configurado")
+	}
+	req, err := http.NewRequestWithContext(c.ctx, "GET", fmt.Sprintf("https://graph.facebook.com/%s/%s", c.APIVersion, mediaID), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	var info struct {
+		URL      string `json:"url"`
+		MimeType string `json:"mime_type"`
+		FileSize int64  `json:"file_size"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&info)
+	resp.Body.Close()
+	if err != nil || info.URL == "" {
+		return nil, "", fmt.Errorf("no se obtuvo la URL del archivo (status %d)", resp.StatusCode)
+	}
+	if info.FileSize > 8<<20 {
+		return nil, "", fmt.Errorf("el archivo pesa más de 8 MB")
+	}
+	req2, err := http.NewRequestWithContext(c.ctx, "GET", info.URL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req2.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	resp2, err := c.HTTPClient.Do(req2)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("descarga del archivo: status %d", resp2.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp2.Body, 8<<20+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) > 8<<20 {
+		return nil, "", fmt.Errorf("el archivo pesa más de 8 MB")
+	}
+	return data, info.MimeType, nil
 }
 
 // SendImageFromBot envía una imagen usando el cliente global (helper, mismo

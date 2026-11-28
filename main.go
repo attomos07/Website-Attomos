@@ -122,6 +122,7 @@ func main() {
 	handlers.EnsureBlogSeed()
 
 	handlers.InitTelegramManager()
+	handlers.StartBotShopSweeper() // tienda del bot: confirma pagos con tarjeta y libera apartados vencidos
 
 	// ============================================
 	// INICIALIZAR GOOGLE OAUTH
@@ -359,10 +360,15 @@ func main() {
 		protected.GET("/orders", handlers.GetOrders)
 		protected.POST("/orders", handlers.CreateOrder)
 		protected.PATCH("/orders/:id/status", handlers.UpdateOrderStatus)
+		protected.PATCH("/orders/:id/paid", handlers.MarkOrderPaid)
 		protected.DELETE("/orders/:id", handlers.DeleteOrder)
 
 		// Bot endpoints (no requieren JWT, usan BOT_API_TOKEN)
 		router.POST("/api/bot/orders", handlers.CreateBotOrder)
+		// Tienda por botones del bot (catálogo del Inventario, carrito y pagos)
+		router.GET("/api/bot/shop/catalog", handlers.BotShopCatalog)
+		router.POST("/api/bot/shop/order", handlers.BotShopOrder)
+		router.POST("/api/bot/shop/attachment", handlers.BotShopAttachment)
 		// Bot administrador de Telegram (Managed Bots): Telegram manda aquí
 		// los avisos; se valida con X-Telegram-Bot-Api-Secret-Token.
 		router.POST("/api/telegram/manager/webhook", handlers.TelegramManagerWebhook)
@@ -688,6 +694,7 @@ func main() {
 
 	// Rastreo público de pedidos (clave en el ticket) — handlers/order_tracking.go
 	router.GET("/rastreo", handlers.TrackingPage)
+	router.GET("/pago/whatsapp", handlers.BotShopPaymentReturn) // regreso de Stripe (tienda del bot)
 	// Página pública para agendar cita en un negocio (Citas → ⚙ Compartir)
 	router.GET("/agendar/:id", handlers.BookingPage)
 	router.GET("/api/agendar/:id", handlers.BookingInfo)

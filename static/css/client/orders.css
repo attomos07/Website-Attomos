@@ -1725,3 +1725,9 @@ body {
 .order-track{ display:inline-block; margin-top:.35rem; margin-right:.4rem; padding:.15rem .5rem; border-radius:999px; background:#ecfeff; color:#0891b2; font:700 .72rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing:.04em; text-decoration:none; }
 .order-track:hover{ background:#06b6d4; color:#fff; }
 .order-stock{ display:inline-block; margin-top:.35rem; padding:.15rem .5rem; border-radius:999px; background:#f1eaff; color:#6d28d9; font-size:.7rem; font-weight:700; }
+/* Tienda del bot: pagado / por pagar y notas del pedido */
+.order-paid{ display:inline-block; margin-top:.35rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; }
+.order-paid.is-paid{ background:rgba(16,185,129,.12); color:#047857; }
+.order-paid.is-unpaid{ background:rgba(245,158,11,.14); color:#b45309; }
+.order-notes{ margin-top:.4rem; font-size:.75rem; line-height:1.45; color:#6b7280; max-width:320px; }
+.order-notes a{ color:#0891b2; font-weight:700; }

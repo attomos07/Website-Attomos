@@ -1545,6 +1545,7 @@ type InvBotItem struct {
 	ID          int64
 	Clave       string
 	Descripcion string
+	Marca       string
 	Depto       string
 	Categoria   string
 	Servicio    bool
@@ -1594,7 +1595,7 @@ func ListInvItemsForBot(userID uint, limit int) ([]InvBotItem, error) {
 		limit = 500
 	}
 	rows, err := db.Query(`
-		SELECT i.id, i.clave, i.descripcion, COALESCE(d.nombre, ''), COALESCE(c.nombre, ''),
+		SELECT i.id, i.clave, i.descripcion, i.marca, COALESCE(d.nombre, ''), COALESCE(c.nombre, ''),
 		       i.servicio, i.precio_1, i.existencia,
 		       COALESCE(t.nombre, i.tipo_armazon), i.color_principal, i.colores_extra, i.mica_tipo, i.materiales,
 		       i.venta_titulo, i.venta_descripcion, i.venta_etiqueta, i.promo_precio,
@@ -1615,7 +1616,7 @@ func ListInvItemsForBot(userID uint, limit int) ([]InvBotItem, error) {
 	for rows.Next() {
 		var it InvBotItem
 		var extras, mats string
-		if err := rows.Scan(&it.ID, &it.Clave, &it.Descripcion, &it.Depto, &it.Categoria,
+		if err := rows.Scan(&it.ID, &it.Clave, &it.Descripcion, &it.Marca, &it.Depto, &it.Categoria,
 			&it.Servicio, &it.Precio, &it.Existencia,
 			&it.TipoArmazon, &it.Color, &extras, &it.MicaTipo, &mats,
 			&it.Titulo, &it.VentaDesc, &it.Etiqueta, &it.PromoPrecio, &it.PromoFin); err != nil {

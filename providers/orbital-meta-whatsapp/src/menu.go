@@ -7,8 +7,9 @@ package src
 // si no hay API key de Gemini (en vez de contestar "no entendí").
 //
 // Menú principal (lista):
-//   Servicios y precios · Horarios · Ubicación · Agendar cita ·
-//   Estado de mis lentes (ópticas) · Hablar con una persona
+//   Agendar cita · Productos y precios (tienda, ver shop.go) · Promociones ·
+//   Estado de mis lentes (ópticas) · Mi carrito · Horarios y ubicación ·
+//   Hablar con alguien
 //
 // Agendar: servicio → día → hora → nombre → confirmar. Los días y horas
 // vienen de GET /api/bot/availability (mismas reglas que el servidor usa
@@ -50,13 +51,23 @@ func ButtonsModeActive() bool {
 // ── Estado por cliente ─────────────────────────────────────────────
 
 type menuState struct {
-	Step      string // "", "name_text"
+	Step      string // "", "name_text", "rx_photo", "receipt_photo"
 	Service   string
 	Date      string // YYYY-MM-DD
 	DateLabel string
 	Time      string // HH:MM
 	Name      string
 	Updated   time.Time
+
+	// Tienda (shop.go)
+	Cart             []cartLine
+	Checkout         []cartLine // lo que se va a pagar ahora
+	CheckoutFromCart bool
+	FrameLine        *cartLine // armazón esperando decidir micas
+	MicaLine         *cartLine // micas esperando receta
+	ShopMode         string    // buy | add
+	ShopCat          int
+	OrderID          uint // pedido por transferencia que espera comprobante
 }
 
 var (
@@ -64,7 +75,8 @@ var (
 	menuStatesMu sync.Mutex
 )
 
-const menuStateTTL = 30 * time.Minute
+// Se guarda varias horas para no perder el carrito.
+const menuStateTTL = 6 * time.Hour
 
 func getMenuState(phone string) *menuState {
 	menuStatesMu.Lock()
@@ -141,7 +153,7 @@ func HandleMenuMessage(c *MetaClient, phone, name, text, replyID string) {
 		menuOption(o, st, arg)
 	case "svc":
 		i, _ := strconv.Atoi(arg)
-		svcs := menuServices()
+		svcs := menuBookServices()
 		if i < 0 || i >= len(svcs) {
 			menuServiceList(o, 0)
 			return
@@ -180,10 +192,13 @@ func HandleMenuMessage(c *MetaClient, phone, name, text, replyID string) {
 			st.Date, st.Time = "", ""
 			menuDayList(o, st)
 		default:
-			resetMenuState(phone)
+			st.Step, st.Service, st.Date, st.Time, st.Name = "", "", "", "", ""
 			o.buttons("Listo, no agendé nada. ¿Te ayudo con algo más?", btnMenu)
 		}
 	default:
+		if shopHandle(o, st, key, arg) {
+			return
+		}
 		menuMain(o, "")
 	}
 }
@@ -197,6 +212,15 @@ func menuFreeText(o menuOut, st *menuState, text string) {
 		menuConfirm(o, st)
 		return
 	}
+	if st.Step == "rx_photo" {
+		o.buttons("📸 Para continuar necesito la *foto de tu receta*. Si no la tienes, agendamos tu examen de la vista.",
+			MenuButton{ID: "shrx:exam", Title: "📅 Agendar examen"}, MenuButton{ID: "shrx:none", Title: "Sin micas"}, btnMenu)
+		return
+	}
+	if st.Step == "receipt_photo" {
+		o.buttons("🏦 Cuando hagas la transferencia, mándame aquí la *foto del comprobante* 📸 y te confirmamos.", btnMenu, MenuButton{ID: "m:human", Title: "Hablar con alguien"})
+		return
+	}
 	// Ópticas: "¿ya están mis lentes?" o la clave de rastreo
 	if reply, ok := tryLensStatusReply(GetUserState(o.phone), t, o.phone); ok {
 		o.buttons(reply, btnMenu)
@@ -204,14 +228,24 @@ func menuFreeText(o menuOut, st *menuState, text string) {
 	}
 	n := strings.ToLower(NormalizeText(t))
 	switch {
-	case ContainsKeywords(n, []string{"cita", "agendar", "reservar", "apartar"}):
+	case ContainsKeywords(n, []string{"carrito"}):
+		menuOption(o, st, "cart")
+	case ContainsKeywords(n, []string{"promo", "oferta", "descuento"}):
+		menuOption(o, st, "promos")
+	case ContainsKeywords(n, []string{"comprar", "catalogo", "catálogo", "producto", "armazon", "armazón", "micas", "lentes de contacto", "accesorio"}) && shopAvailable():
+		menuOption(o, st, "shop")
+	case ContainsKeywords(n, []string{"cita", "agendar", "reservar", "examen"}):
 		menuOption(o, st, "book")
 	case ContainsKeywords(n, []string{"horario", "abren", "cierran", "abierto"}):
 		menuOption(o, st, "hours")
 	case ContainsKeywords(n, []string{"ubicacion", "ubicación", "direccion", "dirección", "donde", "dónde"}):
 		menuOption(o, st, "location")
 	case ContainsKeywords(n, []string{"precio", "servicio", "costo", "cuanto", "cuánto"}):
-		menuOption(o, st, "services")
+		if shopAvailable() {
+			menuOption(o, st, "shop")
+		} else {
+			menuOption(o, st, "services")
+		}
 	case ContainsKeywords(n, []string{"persona", "humano", "asesor", "agente"}):
 		menuOption(o, st, "human")
 	default:
@@ -223,7 +257,19 @@ func menuFreeText(o menuOut, st *menuState, text string) {
 func menuOption(o menuOut, st *menuState, opt string) {
 	cfg := GetBusinessConfig()
 	switch opt {
+	case "shop":
+		shopCategories(o, st)
+	case "cart":
+		shopShowCart(o, st)
+	case "promos":
+		shopPromoList(o, st, 0)
+	case "info":
+		o.buttons(menuHoursText()+"\n\n"+menuLocationText(), btnBook, btnMenu)
 	case "services":
+		if shopAvailable() {
+			shopCategories(o, st)
+			return
+		}
 		o.buttons(menuServicesText(), btnBook, btnMenu)
 	case "hours":
 		o.buttons(menuHoursText(), btnBook, btnMenu)
@@ -231,7 +277,7 @@ func menuOption(o menuOut, st *menuState, opt string) {
 		o.buttons(menuLocationText(), btnMenu)
 	case "book":
 		st.Step, st.Service, st.Date, st.Time = "", "", "", ""
-		if len(menuServices()) > 0 {
+		if len(menuBookServices()) > 0 {
 			menuServiceList(o, 0)
 		} else {
 			menuDayList(o, st)
@@ -268,19 +314,30 @@ func menuMain(o menuOut, intro string) {
 		}
 		intro = hi + "! 👋 Soy el asistente" + biz + ".\n\nToca *Ver opciones* y elige lo que necesitas."
 	}
-	rows := []MenuRow{}
-	if len(menuServices()) > 0 {
+	st := getMenuState(o.phone)
+	rows := []MenuRow{{ID: "m:book", Title: "📅 Agendar cita", Description: "Elige día y hora disponibles"}}
+	if shopAvailable() {
+		desc := "Productos, servicios y precios; compra aquí"
+		if isOpticaMode() {
+			desc = "Armazones, micas, servicios y accesorios"
+		}
+		rows = append(rows, MenuRow{ID: "m:shop", Title: "🛍️ Productos y precios", Description: desc})
+		if shopHasPromos() {
+			rows = append(rows, MenuRow{ID: "m:promos", Title: "🎁 Promociones", Description: "Ofertas vigentes"})
+		}
+	} else if len(menuServices()) > 0 {
 		rows = append(rows, MenuRow{ID: "m:services", Title: "💼 Servicios y precios", Description: "Lo que ofrecemos y cuánto cuesta"})
 	}
-	rows = append(rows,
-		MenuRow{ID: "m:hours", Title: "🕐 Horarios", Description: "Días y horas que abrimos"},
-		MenuRow{ID: "m:location", Title: "📍 Ubicación", Description: "Dirección y mapa"},
-		MenuRow{ID: "m:book", Title: "📅 Agendar cita", Description: "Elige día y hora disponibles"},
-	)
 	if isOpticaMode() {
 		rows = append(rows, MenuRow{ID: "m:lens", Title: "👓 Estado de mis lentes", Description: "En qué paso va tu pedido"})
 	}
-	rows = append(rows, MenuRow{ID: "m:human", Title: "👤 Hablar con alguien", Description: "Te atiende una persona del equipo"})
+	if len(st.Cart) > 0 {
+		rows = append(rows, MenuRow{ID: "m:cart", Title: "🛒 Mi carrito", Description: fmt.Sprintf("%d artículo(s) · %s", cartCount(st.Cart), menuPrice(cartTotal(st.Cart)))})
+	}
+	rows = append(rows,
+		MenuRow{ID: "m:info", Title: "📍 Horarios y ubicación", Description: "Cuándo abrimos y cómo llegar"},
+		MenuRow{ID: "m:human", Title: "👤 Hablar con alguien", Description: "Te atiende una persona del equipo"},
+	)
 	o.list("", intro, "Ver opciones", rows)
 }
 
@@ -300,14 +357,51 @@ func menuServices() []Service {
 	return out
 }
 
+// menuBookServices — servicios para agendar: los servicios del Inventario
+// (no los productos) o, si no hay, los de Mi Negocio.
+func menuBookServices() []Service {
+	if cat, err := shopLoad(false); err == nil {
+		dur := map[string]Service{}
+		for _, s := range menuServices() {
+			dur[strings.ToLower(s.Title)] = s
+		}
+		var out []Service
+		for _, it := range cat.Items {
+			if !it.Service {
+				continue
+			}
+			s := Service{Title: it.Title, Price: it.Price, Description: it.Description}
+			if m, ok := dur[strings.ToLower(it.Title)]; ok {
+				s.Duration = m.Duration
+			}
+			out = append(out, s)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return menuServices()
+}
+
+// menuPrice — "$1,890" / "$1,890.50".
 func menuPrice(p float64) string {
 	if p <= 0 {
 		return ""
 	}
-	if p == float64(int64(p)) {
-		return fmt.Sprintf("$%d", int64(p))
+	cents := int64(p*100 + 0.5)
+	whole, frac := cents/100, cents%100
+	ds := strconv.FormatInt(whole, 10)
+	var b strings.Builder
+	for i, ch := range ds {
+		if i > 0 && (len(ds)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(ch)
 	}
-	return fmt.Sprintf("$%.2f", p)
+	if frac == 0 {
+		return "$" + b.String()
+	}
+	return fmt.Sprintf("$%s.%02d", b.String(), frac)
 }
 
 func menuServicesText() string {
@@ -452,7 +546,7 @@ func menuPage[T any](items []T, p int, row func(i int, it T) MenuRow, moreID fun
 }
 
 func menuServiceList(o menuOut, p int) {
-	svcs := menuServices()
+	svcs := menuBookServices()
 	rows := menuPage(svcs, p, func(i int, s Service) MenuRow {
 		desc := menuPrice(s.Price)
 		if s.Duration > 0 {
@@ -664,8 +758,13 @@ func menuSave(o menuOut, st *menuState) {
 	}
 
 	service := st.Service
-	resetMenuState(o.phone)
-	o.buttons("✅ *¡Cita agendada!*\n\n"+menuSummary(st)+"\n\nSi necesitas cambiarla, escríbenos por aquí.", btnMenu)
+	summary := menuSummary(st)
+	st.Step, st.Service, st.Date, st.DateLabel, st.Time, st.Name = "", "", "", "", "", "" // el carrito se queda
+	if len(st.Cart) > 0 {
+		o.buttons("✅ *¡Cita agendada!*\n\n"+summary+"\n\nSi necesitas cambiarla, escríbenos por aquí.\n\n🛒 Tienes artículos en tu carrito.", MenuButton{ID: "m:cart", Title: "🛒 Ver carrito"}, btnMenu)
+	} else {
+		o.buttons("✅ *¡Cita agendada!*\n\n"+summary+"\n\nSi necesitas cambiarla, escríbenos por aquí.", btnMenu)
+	}
 	// Los datos de pago van aparte (pueden pasar del límite de un mensaje con botones).
 	if HasPaymentMethods() && service != "" {
 		if pm := BuildPaymentMessage(service, GetServicePrice(service), ""); pm != "" {

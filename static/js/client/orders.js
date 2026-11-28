@@ -211,10 +211,11 @@ function createRow(o) {
         <div class="table-client"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${escHtml(o.clientName)}</div>
         ${o.clientPhone ? `<div class="table-phone" style="margin-top:.25rem"><a href="tel:${o.clientPhone}">${escHtml(o.clientPhone)}</a></div>` : ''}
       </td>
-      <td><div class="table-items">${escHtml(itemsText)}</div>${o.trackingCode ? `<a class="order-track" href="/rastreo?pedido=${encodeURIComponent(o.trackingCode)}" target="_blank" rel="noopener" title="Clave de rastreo: el cliente ve cómo va su pedido">${escHtml(o.trackingCode)}</a>` : ''}${o.stockApplied ? `<span class="order-stock" title="Ya se descontó del Inventario; si lo cancelas, regresa">Inventario descontado</span>` : ''}</td>
+      <td><div class="table-items">${escHtml(itemsText)}</div>${orderNotesHtml(o)}${o.trackingCode ? `<a class="order-track" href="/rastreo?pedido=${encodeURIComponent(o.trackingCode)}" target="_blank" rel="noopener" title="Clave de rastreo: el cliente ve cómo va su pedido">${escHtml(o.trackingCode)}</a>` : ''}${o.stockApplied ? `<span class="order-stock" title="Ya se descontó del Inventario; si lo cancelas, regresa">Inventario descontado</span>` : ''}</td>
       <td>
         <div class="table-total">$${(o.total||0).toFixed(2)}</div>
         ${payMethod ? `<span class="pay-badge ${payCls[payMethod]||''}">${payLabel[payMethod]||payMethod}</span>` : ''}
+        ${o.status!=='cancelled' && (o.paid || o.source==='agent') ? `<span class="order-paid ${o.paid ? 'is-paid' : 'is-unpaid'}">${o.paid ? 'Pagado' : 'Por pagar'}</span>` : ''}
         ${cambioHtml}
       </td>
       <td><span class="type-badge ${typeCls[o.orderType]||'type-pickup'}">${typeLabel[o.orderType]||o.orderType}</span></td>
@@ -239,6 +240,7 @@ function createRow(o) {
             ${o.status!=='preparing'&&o.status!=='ready'&&o.status!=='delivered' ? `<div class="action-item preparing" onclick="updateStatus(${o.id},'preparing')"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/></svg>En preparación</div>` : ''}
             ${o.status!=='ready'&&o.status!=='delivered' ? `<div class="action-item ready" onclick="updateStatus(${o.id},'ready')"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Listo</div>` : ''}
             ${o.status==='ready'&&o.orderType==='delivery' ? `<div class="action-item delivered" onclick="updateStatus(${o.id},'delivered')"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/><rect x="9" y="11" width="14" height="10" rx="2"/><path d="M12 17h.01M16 17h.01"/></svg>Entregado</div>` : ''}
+            ${!o.paid && o.status!=='cancelled' ? `<div class="action-item ready" onclick="markOrderPaid(${o.id})"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>Marcar como pagado</div>` : ''}
             ${o.clientPhone ? `<div class="action-item whatsapp" onclick="sendWhatsApp('${o.clientPhone}','${escHtml(o.clientName)}',${o.id})"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>WhatsApp</div>` : ''}
             ${o.status!=='cancelled' ? `<div class="action-item cancel" onclick="updateStatus(${o.id},'cancelled')"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>Cancelar</div>` : ''}
             <div class="action-item delete" onclick="deleteOrder(${o.id},'${escHtml(o.clientName)}')"><svg style="width:1em;height:1em;vertical-align:middle;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>Eliminar</div>
@@ -643,6 +645,34 @@ async function updateStatus(id, status) {
     } catch (err) {
         showNotification(err.message, 'error');
     }
+}
+
+async function markOrderPaid(id) {
+    closeAllDropdowns();
+    try {
+        const res = await fetch(`/api/orders/${id}/paid`, { method: 'PATCH', credentials: 'include' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo marcar como pagado');
+        showNotification('Pedido marcado como pagado', 'success');
+        await loadOrders(); updateStats(); renderOrders();
+    } catch (err) {
+        showNotification(err.message, 'error');
+    }
+}
+
+// Notas del pedido (las del bot traen la forma de pago y los links al
+// comprobante o la receta que mandó el cliente por WhatsApp).
+function orderNotesHtml(o) {
+    const lines = String(o.notes || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const itemNotes = (o.items || []).filter(i => i.notes).map(i => `${i.name}: ${i.notes}`);
+    const all = lines.concat(itemNotes);
+    if (!all.length) return '';
+    const html = all.map(l => {
+        const m = l.match(/^(.*?)(https?:\/\/\S+)$/);
+        if (m) return `<div>${escHtml(m[1].replace(/:\s*$/, ''))} <a href="${escHtml(m[2])}" target="_blank" rel="noopener">Ver</a></div>`;
+        return `<div>${escHtml(l)}</div>`;
+    }).join('');
+    return `<div class="order-notes">${html}</div>`;
 }
 
 function deleteOrder(id, name) {
