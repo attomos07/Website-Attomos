@@ -322,13 +322,22 @@ func (s *AtomicBotDeployService) UpdateGeminiAPIKey(agent *models.Agent, apiKey 
 	// Si no existía la key, agregarla
 	if !hasGeminiKey && apiKey != "" {
 		if geminiSectionIndex == -1 {
-			// No existe la sección, agregarla después de PORT
+			// No existe la sección: agregarla después de PORT (.env viejos) o,
+			// si no está, después de DATABASE_FILE/AGENT_ID; si no, al final.
 			insertIndex := 0
-			for i, line := range updatedLines {
-				if strings.HasPrefix(strings.TrimSpace(line), "PORT=") {
-					insertIndex = i + 1
+			for _, key := range []string{"PORT=", "DATABASE_FILE=", "AGENT_ID="} {
+				for i, line := range updatedLines {
+					if strings.HasPrefix(strings.TrimSpace(line), key) {
+						insertIndex = i + 1
+						break
+					}
+				}
+				if insertIndex > 0 {
 					break
 				}
+			}
+			if insertIndex == 0 {
+				insertIndex = len(updatedLines)
 			}
 
 			if insertIndex > 0 {
@@ -729,7 +738,6 @@ func (s *AtomicBotDeployService) generateEnvFile(agent *models.Agent, geminiAPIK
 	env.WriteString(fmt.Sprintf("AGENT_ID=%d\n", agent.ID))
 	env.WriteString(fmt.Sprintf("AGENT_NAME=%s\n", agent.Name))
 	env.WriteString(fmt.Sprintf("PHONE_NUMBER=%s\n", agent.PhoneNumber))
-	env.WriteString(fmt.Sprintf("PORT=%d\n", agent.Port))
 	env.WriteString(fmt.Sprintf("DATABASE_FILE=whatsapp-%d.db\n", agent.ID))
 	env.WriteString("\n")
 

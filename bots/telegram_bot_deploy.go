@@ -325,7 +325,6 @@ func (s *TelegramBotDeployService) generateEnvFile(agent *models.Agent, geminiAP
 	env.WriteString("# Configuración del Bot de Telegram\n")
 	env.WriteString(fmt.Sprintf("AGENT_ID=%d\n", agent.ID))
 	env.WriteString(fmt.Sprintf("AGENT_NAME=%s\n", agent.Name))
-	env.WriteString(fmt.Sprintf("PORT=%d\n", agent.Port))
 	env.WriteString("\n")
 
 	// Token de Telegram — se guarda en el campo PhoneNumber del agente

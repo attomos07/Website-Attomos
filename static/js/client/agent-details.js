@@ -106,7 +106,12 @@ function renderAgentDetails(agent) {
             : (window.Translations?.dict?.[getLang()]?.ad_not_configured || 'No configurado'));
 
     document.getElementById('infoBusinessType').textContent = formatBusinessType(agent.businessType);
-    document.getElementById('infoPort').textContent = agent.port || '--';
+    // El puerto solo lo usa WhatsApp Business (Orbital): ahí Attomos le
+    // reenvía los mensajes de Meta. WhatsApp Web y Telegram no abren puerto.
+    const portEl = document.getElementById('infoPort');
+    portEl.textContent = agent.port || '--';
+    const portItem = portEl.closest('.info-item');
+    if (portItem) portItem.style.display = botTypeForPhone === 'orbital' ? '' : 'none';
     
     renderResponseMode(agent);
 
