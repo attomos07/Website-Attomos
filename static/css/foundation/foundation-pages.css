@@ -341,7 +341,7 @@
 }
 @media (max-width: 640px) {
   .af-pledge { border-radius: 28px; align-items: flex-start; padding: 14px; }
-  .af-pledge-text strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .af-pledge-text strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .af-pledge .af-price { font-size: 15px; }
 }
 
@@ -356,7 +356,7 @@
 .af-rcard-title h3 { margin: 0; font-size: 18px; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-rcard-city { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--af-muted); }
 .af-rcard-city svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
-.af-rcard-bio { margin: 0; color: var(--af-ink-2); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.af-rcard-bio { margin: 0; color: var(--af-ink-2); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .af-rcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
 .af-rcard-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .af-rcard-from { font-size: 13px; color: var(--af-muted); white-space: nowrap; }
