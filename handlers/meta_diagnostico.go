@@ -25,6 +25,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -153,6 +154,7 @@ func MetaDiagnostico(c *gin.Context) {
 	} else {
 		checks = append(checks, metaCheck{Paso: "1. Credenciales", OK: true, Detalle: fmt.Sprintf("Token válido · %s (%s)", num, name)})
 	}
+	tokenInfo := diagTokenInfo(agent.MetaAccessToken)
 
 	// 2. Suscripción WABA ↔ app
 	if agent.MetaAccessToken != "" && agent.MetaWABAID != "" {
@@ -276,6 +278,9 @@ echo "== últimas líneas del log:"; tail -n 120 /var/log/orbital-bot-%[1]d.log 
 			servidor = "No se pudo entrar por SSH: " + err.Error()
 		}
 	}
+	if tokenInfo != nil {
+		out["token"] = tokenInfo
+	}
 	if servidor != "" {
 		out["servidor"] = strings.Split(strings.TrimSpace(servidor), "\n")
 	}
@@ -289,4 +294,56 @@ func metaAutoSubscribe(agentID uint, accessToken, wabaID string) {
 		return
 	}
 	log.Printf("✅ [Agent %d] WABA %s suscrita a los webhooks de la app", agentID, wabaID)
+}
+
+// diagTokenInfo — qué es el token y a qué activos de Meta le da acceso
+// (debug_token). Sirve para errores como "Viewer cannot access the provided
+// Paid Message Account": si el ID de esa cuenta no aparece en los activos,
+// hay que darle acceso a quien generó el token.
+func diagTokenInfo(token string) map[string]interface{} {
+	appID, secret := os.Getenv("META_APP_ID"), os.Getenv("META_APP_SECRET")
+	if token == "" || appID == "" || secret == "" {
+		return nil
+	}
+	u := fmt.Sprintf("https://graph.facebook.com/v22.0/debug_token?input_token=%s&access_token=%s",
+		url.QueryEscape(token), url.QueryEscape(appID+"|"+secret))
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Get(u)
+	if err != nil {
+		return map[string]interface{}{"error": err.Error()}
+	}
+	defer resp.Body.Close()
+	var r struct {
+		Data struct {
+			Type           string   `json:"type"`
+			Application    string   `json:"application"`
+			UserID         string   `json:"user_id"`
+			ExpiresAt      int64    `json:"expires_at"`
+			Scopes         []string `json:"scopes"`
+			GranularScopes []struct {
+				Scope     string   `json:"scope"`
+				TargetIDs []string `json:"target_ids"`
+			} `json:"granular_scopes"`
+		} `json:"data"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return map[string]interface{}{"error": err.Error()}
+	}
+	if r.Error != nil {
+		return map[string]interface{}{"error": r.Error.Message}
+	}
+	activos := map[string][]string{}
+	for _, g := range r.Data.GranularScopes {
+		activos[g.Scope] = g.TargetIDs
+	}
+	vence := "nunca"
+	if r.Data.ExpiresAt > 0 {
+		vence = time.Unix(r.Data.ExpiresAt, 0).Format("2006-01-02 15:04")
+	}
+	return map[string]interface{}{
+		"tipo": r.Data.Type, "app": r.Data.Application, "usuario": r.Data.UserID,
+		"vence": vence, "permisos": r.Data.Scopes, "activos": activos,
+	}
 }
