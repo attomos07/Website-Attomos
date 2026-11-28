@@ -8,7 +8,37 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
+	"time"
 )
+
+// Meta a veces manda el mismo mensaje dos veces (por ejemplo, si la WABA
+// tiene el webhook de la app y el del número). Se procesa solo la primera.
+var seenMsgs = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+func firstTimeSeen(id string) bool {
+	if id == "" {
+		return true
+	}
+	seenMsgs.Lock()
+	defer seenMsgs.Unlock()
+	now := time.Now()
+	if len(seenMsgs.at) > 2000 {
+		for k, t := range seenMsgs.at {
+			if now.Sub(t) > 30*time.Minute {
+				delete(seenMsgs.at, k)
+			}
+		}
+	}
+	if _, ok := seenMsgs.at[id]; ok {
+		return false
+	}
+	seenMsgs.at[id] = now
+	return true
+}
 
 // StartWebhookServer inicia el servidor webhook
 func StartWebhookServer(client *MetaClient) {
@@ -244,6 +274,10 @@ func processWebhookPayload(payload *MetaWebhookPayload, client *MetaClient, agen
 
 // processMessage procesa un mensaje individual
 func processMessage(message *MetaInboundMessage, value *MetaChangeValue, client *MetaClient, agentID string) {
+	if !firstTimeSeen(message.ID) {
+		log.Printf("ℹ️  Mensaje %s repetido por Meta; se ignora", truncateString(message.ID, 24))
+		return
+	}
 
 	// Texto, o la opción que tocó en un botón / lista (modo con botones).
 	replyID, replyTitle := message.Reply()
