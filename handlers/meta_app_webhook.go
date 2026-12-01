@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"attomos/config"
@@ -183,6 +184,10 @@ func forwardToAgentBot(phoneNumberID, object string, entries []metaAppEntryOut) 
 		"object": object,
 		"entry":  entries,
 	})
+	if metaAlreadyForwarded(out) {
+		log.Printf("[meta-webhook] ℹ️  mensaje repetido para el agente %d; no se reenvía", agent.ID)
+		return
+	}
 
 	metaNoteWebhook(agent.ID) // para /api/meta/diagnostico
 	botURL := fmt.Sprintf("http://%s:%d/webhook", agent.ServerIP, agent.Port)
@@ -204,6 +209,77 @@ func forwardToAgentBot(phoneNumberID, object string, entries []metaAppEntryOut) 
 
 	log.Printf("[meta-webhook] ✅ evento → agente %d (%s) HTTP %d en %v",
 		agent.ID, maskSensitiveData(phoneNumberID), resp.StatusCode, time.Since(start).Round(time.Millisecond))
+}
+
+// ============================================================================
+// MENSAJES REPETIDOS
+// Meta puede mandar el mismo mensaje dos veces: una por el webhook de la app
+// (/webhook/meta-app) y otra por el del número (/webhook/meta/:agent_id), o
+// reintentarlo. Si cada copia llega a un proceso distinto del bot (p. ej. un
+// agente viejo con el mismo número), el bot no puede detectarlo solo. Aquí
+// pasan las dos rutas, así que aquí se filtra: cada wamid se reenvía una vez.
+// ============================================================================
+
+var metaSeenMsgs = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+// metaInboundIDs: ids (wamid) de los mensajes entrantes del payload.
+func metaInboundIDs(body []byte) []string {
+	var p struct {
+		Entry []struct {
+			Changes []struct {
+				Value struct {
+					Messages []struct {
+						ID string `json:"id"`
+					} `json:"messages"`
+				} `json:"value"`
+			} `json:"changes"`
+		} `json:"entry"`
+	}
+	if json.Unmarshal(body, &p) != nil {
+		return nil
+	}
+	var ids []string
+	for _, e := range p.Entry {
+		for _, ch := range e.Changes {
+			for _, m := range ch.Value.Messages {
+				if m.ID != "" {
+					ids = append(ids, m.ID)
+				}
+			}
+		}
+	}
+	return ids
+}
+
+// metaAlreadyForwarded: true si el payload trae mensajes y TODOS ya se
+// reenviaron antes (es una copia). Los que no se habían visto quedan
+// marcados. Los payloads sin mensajes (estados de entrega) pasan siempre.
+func metaAlreadyForwarded(body []byte) bool {
+	ids := metaInboundIDs(body)
+	if len(ids) == 0 {
+		return false
+	}
+	metaSeenMsgs.Lock()
+	defer metaSeenMsgs.Unlock()
+	now := time.Now()
+	if len(metaSeenMsgs.at) > 5000 {
+		for k, t := range metaSeenMsgs.at {
+			if now.Sub(t) > time.Hour {
+				delete(metaSeenMsgs.at, k)
+			}
+		}
+	}
+	dup := true
+	for _, id := range ids {
+		if _, ok := metaSeenMsgs.at[id]; !ok {
+			dup = false
+			metaSeenMsgs.at[id] = now
+		}
+	}
+	return dup
 }
 
 func validMetaSignature(body []byte, header, secret string) bool {

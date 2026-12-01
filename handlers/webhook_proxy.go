@@ -108,6 +108,14 @@ func WebhookProxy(c *gin.Context) {
 		log.Printf("   📦 Body size: %d bytes", len(bodyBytes))
 	}
 
+	// Meta a veces manda el mismo mensaje por las dos rutas (app y número):
+	// solo se reenvía la primera copia (ver metaAlreadyForwarded).
+	if c.Request.Method == http.MethodPost && metaAlreadyForwarded(bodyBytes) {
+		log.Printf("ℹ️  [Webhook Proxy] Mensaje repetido para el agente %d; no se reenvía", agentID)
+		c.JSON(http.StatusOK, gin.H{"ok": true, "duplicate": true})
+		return
+	}
+
 	// Crear nueva petición hacia el bot
 	var req *http.Request
 	if len(bodyBytes) > 0 {
