@@ -16,6 +16,7 @@
 <link href="/static/css/partials/navbar.css?v=10" rel="stylesheet"/>
 <link href="/static/css/partials/footer.css?v=3" rel="stylesheet"/>
 <link href="/static/css/index.css?v=2" rel="stylesheet"/>
+<link href="/static/css/partials/vertical-plans.css?v=1" rel="stylesheet"/>
     <!-- Wistia Player -->
     <script src="https://fast.wistia.com/player.js" async></script>
     <script src="https://fast.wistia.com/embed/71omn60ej6.js" async type="module"></script>
@@ -238,6 +239,62 @@
     </div>
 </section>
 
+<!-- Planes por giro: card del plan + cómo se ve el software en la PC.
+     Precio y textos se editan en /admin/plans. -->
+{{if .verticalPlans}}
+<section class="vp-section" id="planes-giro">
+    <div class="vp-header">
+        <h2 class="section-title">Software para tu giro</h2>
+        <p class="section-subtitle">Tu negocio completo y tu agente de WhatsApp en un solo lugar. Con hosting, mantenimiento y factura incluidos.</p>
+    </div>
+
+    <div class="vp-tabs" role="tablist" aria-label="Giros">
+        {{range $i, $p := .verticalPlans}}
+        <button type="button" class="vp-tab{{if eq $i 0}} active{{end}}" role="tab" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}" data-slug="{{$p.slug}}">{{$p.giro}}</button>
+        {{end}}
+    </div>
+
+    {{range $i, $p := .verticalPlans}}
+    <div class="vp-pane{{if eq $i 0}} active{{end}}" role="tabpanel" data-slug="{{$p.slug}}">
+        <!-- Izquierda: card del plan -->
+        <div class="vp-card">
+            {{if $p.badge}}<span class="vp-badge">{{$p.badge}}</span>{{end}}
+            <h3 class="plan-name">{{$p.name}}</h3>
+            <div class="vp-price">
+                <span class="vp-price-amount">${{$p.priceLabel}}</span>
+                <span class="vp-price-period">MXN / mes</span>
+            </div>
+            {{if $p.description}}<p class="plan-description">{{$p.description}}</p>{{end}}
+            <ul class="plan-features">
+                {{range $p.features}}
+                <li><div class="check-icon"><i class="lni lni-checkmark"></i></div><span>{{.}}</span></li>
+                {{end}}
+            </ul>
+            <div class="vp-actions">
+                <a class="vp-btn vp-btn-primary" href="/register">Empezar ahora</a>
+                <a class="vp-btn vp-btn-secondary" href="https://wa.me/526623710899?text=Hola,%20quiero%20ver%20la%20demo%20de%20{{$p.name}}" target="_blank" rel="noopener"><i class="lni lni-whatsapp"></i> Ver demo</a>
+            </div>
+        </div>
+
+        <!-- Derecha: el software en la PC -->
+        <div class="vp-preview">
+            {{if $p.previewImageUrl}}
+            <div class="vp-monitor" aria-hidden="true">
+                <div class="vp-screen"><img class="vp-shot" src="{{$p.previewImageUrl}}" alt="" loading="lazy"/></div>
+                <div class="vp-neck"></div>
+                <div class="vp-base"></div>
+            </div>
+            {{else if or (eq $p.slug "optica") (eq $p.slug "opticas")}}
+            {{template "partials/mockup-optica" $p}}
+            {{else}}
+            {{template "partials/mockup-generic" $p}}
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+</section>
+{{end}}
+
 <!-- Sección de Planes y Precios -->
 <section class="pricing-section">
 <div class="pricing-header">
@@ -377,6 +434,7 @@
 </div>
 <!-- JavaScript -->
 <script src="/static/js/index.js?v=2"></script>
+<script src="/static/js/partials/vertical-plans.js?v=1"></script>
 </body>
 </html>
 

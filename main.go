@@ -79,6 +79,7 @@ func main() {
 		&models.FoundationPayment{},      // ← Foundation: cada cobro exitoso
 		&models.FoundationFile{},         // ← Foundation: foto de perfil en el Drive de la rescatista
 		&models.TelegramConnect{},        // ← "Conectar Telegram" (bots creados por el bot administrador)
+		&models.VerticalPlan{},           // ← Planes por giro del index (precio y costos desde /admin/plans)
 	); err != nil {
 		log.Fatal("❌ Error en migración:", err)
 	}
@@ -119,6 +120,7 @@ func main() {
 		log.Fatal("❌ Error en migración del blog:", err)
 	}
 	handlers.EnsureBlogSeed()
+	handlers.EnsureVerticalPlanSeed() // plan de ópticas la primera vez
 
 	handlers.InitTelegramManager()
 	handlers.StartBotShopSweeper() // tienda del bot: confirma pagos con tarjeta y libera apartados vencidos
@@ -892,6 +894,14 @@ func main() {
 		adminGroup.GET("/metrics", func(c *gin.Context) {
 			c.HTML(200, "admin-metrics", nil)
 		})
+		// Planes por giro: precio dinámico, costos y ganancia
+		adminGroup.GET("/plans", func(c *gin.Context) {
+			c.HTML(200, "admin-plans", nil)
+		})
+		adminGroup.GET("/api/vertical-plans", handlers.AdminGetVerticalPlans)
+		adminGroup.POST("/api/vertical-plans", handlers.AdminSaveVerticalPlan)
+		adminGroup.PUT("/api/vertical-plans/:id", handlers.AdminSaveVerticalPlan)
+		adminGroup.DELETE("/api/vertical-plans/:id", handlers.AdminDeleteVerticalPlan)
 		// Blog
 		adminGroup.GET("/blog", handlers.AdminBlogPage)
 		adminGroup.GET("/blog/nuevo", handlers.AdminBlogForm)

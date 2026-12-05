@@ -79,8 +79,9 @@ func GetIndexPage(c *gin.Context) {
 	plans := getPlansData()
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
-		"title": "Attomos - Automatiza tu negocio con Agentes de IA",
-		"plans": plans,
+		"title":         "Attomos - Automatiza tu negocio con Agentes de IA",
+		"plans":         plans,
+		"verticalPlans": getVerticalPlansPublic(), // planes por giro (se editan en /admin/plans)
 	})
 }
 
