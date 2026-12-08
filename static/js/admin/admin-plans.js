@@ -13,8 +13,8 @@ const NEW_PLAN = {
     id: 0, slug: '', giro: '', name: '', description: '', features: '', badge: '',
     previewImageUrl: '', active: false, sortOrder: 0,
     priceMode: 'auto', softwareMxn: 300, priceMxn: 0, roundTo9: true,
-    railwayUsd: 5, bucketGb: 1, bucketUsdPerGb: 0.015, otherCostsMxn: 0, exchangeRate: 20,
-    marginPct: 40, feeMxn: 40, stripePct: 3.6, stripeFixedMxn: 3, stripeIvaPct: 16, cfdiMxn: 2,
+    railwayUsd: 5, bucketGb: 1, bucketUsdPerGb: 0.015, storagePriceUsdPerGb: 0.02, otherCostsMxn: 0, exchangeRate: 20,
+    marginPct: 40, feeMxn: 40, stripePct: 3.6, stripeFixedMxn: 3, stripeIvaPct: 16,
 };
 
 // Campo del formulario → propiedad del plan.
@@ -25,7 +25,8 @@ const TEXT_FIELDS = {
 const NUM_FIELDS = {
     fSort: 'sortOrder', fSoftware: 'softwareMxn', fPrice: 'priceMxn',
     fRailway: 'railwayUsd', fRate: 'exchangeRate', fBucketGB: 'bucketGb', fBucketPrice: 'bucketUsdPerGb',
-    fOther: 'otherCostsMxn', fMargin: 'marginPct', fFee: 'feeMxn', fCfdi: 'cfdiMxn',
+    fStoragePrice: 'storagePriceUsdPerGb',
+    fOther: 'otherCostsMxn', fMargin: 'marginPct', fFee: 'feeMxn',
     fStripePct: 'stripePct', fStripeFixed: 'stripeFixedMxn', fIva: 'stripeIvaPct',
 };
 const BOOL_FIELDS = { fActive: 'active', fRound: 'roundTo9' };
@@ -58,18 +59,18 @@ function calc(p, railwayUsd = p.railwayUsd) {
     const tc = p.exchangeRate || 0;
     const c = {};
     c.railwayMxn = railwayUsd * tc;
-    c.bucketMxn = p.bucketGb * p.bucketUsdPerGb * tc;
-    c.infraMxn = c.railwayMxn + c.bucketMxn;
-    c.marginMxn = c.infraMxn * p.marginPct / 100;
-    c.hostingMxn = c.infraMxn + c.marginMxn + p.feeMxn;
+    c.railwayMarginMxn = c.railwayMxn * p.marginPct / 100;
+    c.hostingMxn = c.railwayMxn + c.railwayMarginMxn + p.feeMxn;
     c.rawAutoMxn = p.softwareMxn + c.hostingMxn;
     c.autoPriceMxn = p.roundTo9 ? roundUpTo9(c.rawAutoMxn) : c.rawAutoMxn;
     c.priceMxn = p.priceMode === 'manual' ? p.priceMxn : c.autoPriceMxn;
-    c.stripeMxn = c.priceMxn > 0 ? (c.priceMxn * p.stripePct / 100 + p.stripeFixedMxn) * (1 + p.stripeIvaPct / 100) : 0;
-    c.cfdiMxn = p.cfdiMxn;
-    c.totalCostMxn = c.infraMxn + c.stripeMxn + c.cfdiMxn + p.otherCostsMxn;
-    c.netMxn = c.priceMxn - c.totalCostMxn;
-    c.netPct = c.priceMxn > 0 ? c.netMxn / c.priceMxn * 100 : 0;
+    c.storageChargeMxn = p.bucketGb * p.storagePriceUsdPerGb * tc;
+    c.bucketCostMxn = p.bucketGb * p.bucketUsdPerGb * tc;
+    c.chargeMxn = c.priceMxn + c.storageChargeMxn;
+    c.stripeMxn = c.chargeMxn > 0 ? (c.chargeMxn * p.stripePct / 100 + p.stripeFixedMxn) * (1 + p.stripeIvaPct / 100) : 0;
+    c.totalCostMxn = c.railwayMxn + c.bucketCostMxn + c.stripeMxn + p.otherCostsMxn;
+    c.netMxn = c.chargeMxn - c.totalCostMxn;
+    c.netPct = c.chargeMxn > 0 ? c.netMxn / c.chargeMxn * 100 : 0;
     return c;
 }
 
@@ -158,10 +159,16 @@ function render() {
     $('priceResult').textContent = fmtPrice(c.priceMxn);
     $('priceResultLbl').innerHTML = manual
         ? `Precio en el index<small>sugerido automático: ${esc(fmtPrice(c.autoPriceMxn))}</small>`
-        : 'Precio en el index<small>software + hosting con margen y fee</small>';
+        : 'Precio en el index<small>software + Railway con margen y fee</small>';
+
+    // Almacenamiento: lo que cobras por GB y lo que ganas
+    const tc = p.exchangeRate || 0;
+    const perGbMxn = p.storagePriceUsdPerGb * tc;
+    const perGbGain = (p.storagePriceUsdPerGb - p.bucketUsdPerGb) * tc;
+    $('storageHint').textContent = `Se cobra aparte, por GB usado: $${perGbMxn.toFixed(2)} MXN por GB (ganas $${perGbGain.toFixed(2)} por GB).`;
 
     // Indicadores
-    $('statPrice').textContent = fmtPrice(c.priceMxn);
+    $('statPrice').textContent = fmt(c.chargeMxn);
     $('statCost').textContent = fmt(c.totalCostMxn);
     $('statNet').textContent = fmt(c.netMxn);
     $('statNet').classList.toggle('neg', c.netMxn < 0);
@@ -174,19 +181,20 @@ function render() {
         rows.push(`<tr class="${cls}"><td>${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</td><td class="num">${value}</td></tr>`);
 
     if (manual) {
-        row('Precio manual', 'lo que paga el cliente', fmt(c.priceMxn));
+        row('Precio manual', 'precio del plan en el index', fmt(c.priceMxn));
     } else {
         row('Software Attomos', 'tu suscripción', fmt(p.softwareMxn));
         row('Railway', `$${fmtNum(p.railwayUsd)} USD × $${fmtNum(p.exchangeRate)}`, fmt(c.railwayMxn));
-        row('Bucket', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.bucketUsdPerGb, 4)} USD × $${fmtNum(p.exchangeRate)}`, fmt(c.bucketMxn));
-        row(`Margen ${fmtNum(p.marginPct, 1)}%`, 'sobre Railway + bucket', fmt(c.marginMxn));
-        row('Fee fijo', 'cubre Stripe, CFDI y tu tiempo', fmt(p.feeMxn));
+        row(`Margen ${fmtNum(p.marginPct, 1)}%`, 'sobre Railway', fmt(c.railwayMarginMxn));
+        row('Fee fijo', 'cubre Stripe y tu tiempo', fmt(p.feeMxn));
         if (p.roundTo9 && c.autoPriceMxn !== c.rawAutoMxn) row('Redondeo a 9', '', `+${fmt(c.autoPriceMxn - c.rawAutoMxn)}`);
+        row('Precio del plan', 'el que se ve en el index', fmt(c.priceMxn), 'total');
     }
-    row('Cliente paga', 'un solo cargo en Stripe', fmt(c.priceMxn), 'total charge');
+    row('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.storagePriceUsdPerGb, 3)} USD × $${fmtNum(p.exchangeRate)}`, `+${fmt(c.storageChargeMxn)}`);
+    row('Cliente paga', 'un solo cargo en Stripe', fmt(c.chargeMxn), 'total charge');
     row('Comisión de Stripe', `${fmtNum(p.stripePct)}% + $${fmtNum(p.stripeFixedMxn)} + IVA ${fmtNum(p.stripeIvaPct, 1)}%`, `−${fmt(c.stripeMxn)}`, 'minus');
-    row('CFDI', 'timbre de la factura', `−${fmt(c.cfdiMxn)}`, 'minus');
-    row('Pagas a Railway + bucket', 'en USD con tu tarjeta', `−${fmt(c.infraMxn)}`, 'minus');
+    row('Pagas a Railway (hosting)', 'en USD con tu tarjeta', `−${fmt(c.railwayMxn)}`, 'minus');
+    row('Pagas a Railway (bucket)', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.bucketUsdPerGb, 3)} USD`, `−${fmt(c.bucketCostMxn)}`, 'minus');
     if (p.otherCostsMxn > 0) row('Otros costos', '', `−${fmt(p.otherCostsMxn)}`, 'minus');
     row('Te queda', `${fmtPct(c.netPct)} del cobro`, fmt(c.netMxn), `total net ${c.netMxn < 0 ? 'neg' : ''}`);
     $('breakdownBody').innerHTML = rows.join('');
@@ -199,9 +207,9 @@ function render() {
         const cls = s.netMxn < 0 ? 'neg' : 'pos';
         return `<tr class="${isCurrent ? 'current' : ''}">
             <td>$${fmtNum(usd)} USD${isCurrent ? '<span class="pill">actual</span>' : ''}</td>
-            <td class="num">${fmt(s.infraMxn)}</td>
-            <td class="num">${fmtPrice(s.priceMxn)}</td>
-            <td class="num">${fmt(s.stripeMxn + s.cfdiMxn + p.otherCostsMxn)}<span class="sub">Stripe, CFDI y otros</span></td>
+            <td class="num">${fmt(s.railwayMxn)}</td>
+            <td class="num">${fmt(s.chargeMxn)}</td>
+            <td class="num">${fmt(s.stripeMxn + s.bucketCostMxn + p.otherCostsMxn)}<span class="sub">Stripe, bucket y otros</span></td>
             <td class="num ${cls}">${fmt(s.netMxn)}</td>
             <td class="num ${cls}">${fmtPct(s.netPct)}</td>
         </tr>`;

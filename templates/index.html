@@ -16,7 +16,7 @@
 <link href="/static/css/partials/navbar.css?v=10" rel="stylesheet"/>
 <link href="/static/css/partials/footer.css?v=3" rel="stylesheet"/>
 <link href="/static/css/index.css?v=2" rel="stylesheet"/>
-<link href="/static/css/partials/vertical-plans.css?v=1" rel="stylesheet"/>
+<link href="/static/css/partials/vertical-plans.css?v=2" rel="stylesheet"/>
     <!-- Wistia Player -->
     <script src="https://fast.wistia.com/player.js" async></script>
     <script src="https://fast.wistia.com/embed/71omn60ej6.js" async type="module"></script>
@@ -240,12 +240,12 @@
 </section>
 
 <!-- Planes por giro: card del plan + cómo se ve el software en la PC.
-     Precio y textos se editan en /admin/plans. -->
+     Precio, textos y detalle de cada característica se editan en /admin/plans. -->
 {{if .verticalPlans}}
 <section class="vp-section" id="planes-giro">
     <div class="vp-header">
         <h2 class="section-title">Software para tu giro</h2>
-        <p class="section-subtitle">Tu negocio completo y tu agente de WhatsApp en un solo lugar. Con hosting, mantenimiento y factura incluidos.</p>
+        <p class="section-subtitle">El sistema completo de tu negocio en un solo lugar, con hosting y mantenimiento incluidos.</p>
     </div>
 
     <div class="vp-tabs" role="tablist" aria-label="Giros">
@@ -264,14 +264,43 @@
                 <span class="vp-price-amount">${{$p.priceLabel}}</span>
                 <span class="vp-price-period">MXN / mes</span>
             </div>
+            {{if $p.hasStorage}}
+            <p class="vp-storage">
+                <i class="lni lni-database"></i>
+                <span>+ almacenamiento: <strong>${{$p.storageLabel}} MXN por GB</strong> al mes. Solo pagas lo que uses en fotos y archivos.</span>
+            </p>
+            {{end}}
             {{if $p.description}}<p class="plan-description">{{$p.description}}</p>{{end}}
-            <ul class="plan-features">
-                {{range $p.features}}
-                <li><div class="check-icon"><i class="lni lni-checkmark"></i></div><span>{{.}}</span></li>
+
+            <!-- Cada característica abre su detalle con el botón + -->
+            <ul class="vp-features">
+                {{range $j, $f := $p.features}}
+                <li class="vp-feature">
+                    {{if $f.Details}}
+                    <button type="button" class="vp-feature-head" aria-expanded="false" aria-controls="vpf-{{$p.slug}}-{{$j}}">
+                        <span class="check-icon"><i class="lni lni-checkmark"></i></span>
+                        <span class="vp-feature-title">{{$f.Title}}</span>
+                        <span class="vp-feature-toggle" aria-hidden="true"></span>
+                        <span class="vp-sr">Ver detalle</span>
+                    </button>
+                    <div class="vp-feature-body" id="vpf-{{$p.slug}}-{{$j}}" hidden>
+                        <ul>
+                            {{range $f.Details}}<li>{{.}}</li>{{end}}
+                        </ul>
+                    </div>
+                    {{else}}
+                    <div class="vp-feature-head is-static">
+                        <span class="check-icon"><i class="lni lni-checkmark"></i></span>
+                        <span class="vp-feature-title">{{$f.Title}}</span>
+                    </div>
+                    {{end}}
+                </li>
                 {{end}}
             </ul>
+
             <div class="vp-actions">
-                <a class="vp-btn vp-btn-primary" href="/register">Empezar ahora</a>
+                <!-- Con sesión → checkout del plan; sin sesión → registro (vertical-plans.js) -->
+                <a class="vp-btn vp-btn-primary" href="/register" data-checkout="/checkout?plan={{$p.planId}}&billing=monthly">Empezar ahora</a>
                 <a class="vp-btn vp-btn-secondary" href="https://wa.me/526623710899?text=Hola,%20quiero%20ver%20la%20demo%20de%20{{$p.name}}" target="_blank" rel="noopener"><i class="lni lni-whatsapp"></i> Ver demo</a>
             </div>
         </div>
@@ -434,7 +463,7 @@
 </div>
 <!-- JavaScript -->
 <script src="/static/js/index.js?v=2"></script>
-<script src="/static/js/partials/vertical-plans.js?v=1"></script>
+<script src="/static/js/partials/vertical-plans.js?v=2"></script>
 </body>
 </html>
 

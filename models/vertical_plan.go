@@ -9,23 +9,27 @@ import (
 // ============================================
 // PLANES POR GIRO (index → "Software para tu giro")
 // Se editan desde el panel admin (/admin/plans). Cada plan guarda su
-// precio y sus costos (Railway, bucket, Stripe, CFDI) para saber cuánto
-// se gana por cliente.
+// precio y sus costos (Railway, bucket, Stripe) para saber cuánto se
+// gana por cliente. El plan es solo el software: el agente de WhatsApp
+// no va incluido.
 // ============================================
 
 // VerticalPlan — plan de Attomos para un giro (ópticas, dentales, ...).
 //
-// PriceMode: "auto"   → precio = software + hosting (infra × (1+margen) + fee)
+// PriceMode "auto":   precio = software + hosting (Railway × (1+margen) + fee)
+// PriceMode "manual": precio = PriceMXN tal cual
 //
-//	"manual" → precio = PriceMXN tal cual
+// El almacenamiento se cobra aparte, por GB usado (StoragePriceUSDPerGB).
 type VerticalPlan struct {
 	ID          uint   `gorm:"primaryKey" json:"id"`
 	Slug        string `gorm:"size:60;uniqueIndex;not null" json:"slug"` // "optica" — decide qué mockup se muestra
 	Giro        string `gorm:"size:80;not null" json:"giro"`             // "Ópticas" — texto de la pestaña
 	Name        string `gorm:"size:120;not null" json:"name"`            // "Attomos para Ópticas"
 	Description string `gorm:"type:text" json:"description"`
-	Features    string `gorm:"type:text" json:"features"` // una característica por línea
-	Badge       string `gorm:"size:60" json:"badge"`
+	// Una característica por línea. Las líneas que empiezan con "-" son el
+	// detalle de la característica de arriba (se ven con el botón "+").
+	Features string `gorm:"type:text" json:"features"`
+	Badge    string `gorm:"size:60" json:"badge"`
 	// Imagen opcional del software en la PC. Vacía = mockup HTML del giro.
 	PreviewImageURL string `gorm:"size:600" json:"previewImageUrl"`
 	Active          bool   `gorm:"default:true" json:"active"`
@@ -39,18 +43,24 @@ type VerticalPlan struct {
 
 	// ── Costos (los pagas tú) ────────────────────────────
 	RailwayUSD     float64 `json:"railwayUsd"`     // consumo de Railway del cliente al mes
-	BucketGB       float64 `json:"bucketGb"`       // GB guardados en el bucket
-	BucketUSDPerGB float64 `json:"bucketUsdPerGb"` // $0.015 USD por GB al mes
-	OtherCostsMXN  float64 `json:"otherCostsMxn"`  // Meta, dominio, etc.
+	BucketGB       float64 `json:"bucketGb"`       // GB que guarda el cliente en el bucket
+	BucketUSDPerGB float64 `json:"bucketUsdPerGb"` // lo que te cobra Railway: $0.015 USD por GB al mes
+	OtherCostsMXN  float64 `json:"otherCostsMxn"`  // dominio, etc.
 	ExchangeRate   float64 `json:"exchangeRate"`   // MXN por USD
 
+	// ── Almacenamiento (lo cobras tú, por GB usado) ──────
+	StoragePriceUSDPerGB float64 `gorm:"default:0.02" json:"storagePriceUsdPerGb"` // $0.020 USD por GB al mes
+
 	// ── Margen y comisiones ──────────────────────────────
-	MarginPct      float64 `json:"marginPct"`      // margen sobre la infraestructura
-	FeeMXN         float64 `json:"feeMxn"`         // fee fijo (cubre Stripe, CFDI y tu tiempo)
+	MarginPct      float64 `json:"marginPct"`      // margen sobre Railway
+	FeeMXN         float64 `json:"feeMxn"`         // fee fijo (cubre Stripe y tu tiempo)
 	StripePct      float64 `json:"stripePct"`      // 3.6
 	StripeFixedMXN float64 `json:"stripeFixedMxn"` // 3
 	StripeIVAPct   float64 `json:"stripeIvaPct"`   // 16 (IVA sobre la comisión)
-	CFDIMXN        float64 `json:"cfdiMxn"`        // timbre por factura
+
+	// Producto de Stripe al que se cuelgan las suscripciones de este plan
+	// (se crea solo en el primer pago).
+	StripeProductID string `gorm:"size:100" json:"-"`
 
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -58,31 +68,61 @@ type VerticalPlan struct {
 
 func (VerticalPlan) TableName() string { return "vertical_plans" }
 
-// VerticalPlanCalc — resultado del cálculo (todo en MXN al mes).
-type VerticalPlanCalc struct {
-	RailwayMXN   float64 `json:"railwayMxn"`
-	BucketMXN    float64 `json:"bucketMxn"`
-	InfraMXN     float64 `json:"infraMxn"`     // Railway + bucket
-	MarginMXN    float64 `json:"marginMxn"`    // margen sobre la infra
-	HostingMXN   float64 `json:"hostingMxn"`   // infra + margen + fee
-	AutoPriceMXN float64 `json:"autoPriceMxn"` // software + hosting (redondeado si aplica)
-	PriceMXN     float64 `json:"priceMxn"`     // lo que paga el cliente
-	StripeMXN    float64 `json:"stripeMxn"`
-	CFDIMXN      float64 `json:"cfdiMxn"`
-	TotalCostMXN float64 `json:"totalCostMxn"` // todo lo que sale de tu bolsa
-	NetMXN       float64 `json:"netMxn"`       // lo que te queda
-	NetPct       float64 `json:"netPct"`       // ganancia / precio
+// PlanFeature — una característica y su detalle ("+ ver más").
+type PlanFeature struct {
+	Title   string   `json:"title"`
+	Details []string `json:"details"`
 }
 
-// FeatureList regresa las características, una por línea, sin vacías.
-func (p VerticalPlan) FeatureList() []string {
-	var out []string
+// VerticalPlanCalc — resultado del cálculo (todo en MXN al mes).
+type VerticalPlanCalc struct {
+	RailwayMXN       float64 `json:"railwayMxn"`       // lo que te cobra Railway por el hosting
+	RailwayMarginMXN float64 `json:"railwayMarginMxn"` // margen sobre Railway
+	HostingMXN       float64 `json:"hostingMxn"`       // Railway + margen + fee
+	AutoPriceMXN     float64 `json:"autoPriceMxn"`     // software + hosting (redondeado si aplica)
+	PriceMXN         float64 `json:"priceMxn"`         // precio del plan (el del index)
+	StorageChargeMXN float64 `json:"storageChargeMxn"` // lo que cobras de almacenamiento
+	BucketCostMXN    float64 `json:"bucketCostMxn"`    // lo que te cobra Railway del bucket
+	ChargeMXN        float64 `json:"chargeMxn"`        // total al cliente: plan + almacenamiento
+	StripeMXN        float64 `json:"stripeMxn"`
+	TotalCostMXN     float64 `json:"totalCostMxn"` // todo lo que sale de tu bolsa
+	NetMXN           float64 `json:"netMxn"`       // lo que te queda
+	NetPct           float64 `json:"netPct"`       // ganancia / total cobrado
+}
+
+// FeatureList regresa las características con su detalle.
+func (p VerticalPlan) FeatureList() []PlanFeature {
+	var out []PlanFeature
 	for _, line := range strings.Split(p.Features, "\n") {
-		if s := strings.TrimSpace(line); s != "" {
-			out = append(out, s)
+		s := strings.TrimSpace(line)
+		if s == "" {
+			continue
 		}
+		if strings.HasPrefix(s, "-") || strings.HasPrefix(s, "•") {
+			detail := strings.TrimSpace(strings.TrimLeft(s, "-•"))
+			if detail != "" && len(out) > 0 {
+				out[len(out)-1].Details = append(out[len(out)-1].Details, detail)
+			}
+			continue
+		}
+		out = append(out, PlanFeature{Title: s})
 	}
 	return out
+}
+
+// FeatureTitles — solo los títulos (para el resumen del checkout).
+func (p VerticalPlan) FeatureTitles() []string {
+	list := p.FeatureList()
+	out := make([]string, 0, len(list))
+	for _, f := range list {
+		out = append(out, f.Title)
+	}
+	return out
+}
+
+// StoragePriceMXNPerGB — precio del almacenamiento al cliente en pesos.
+func (p VerticalPlan) StoragePriceMXNPerGB() float64 {
+	return p.StoragePriceUSDPerGB * p.ExchangeRate
 }
 
 // Calc calcula el precio y la ganancia con el consumo de Railway guardado.
@@ -96,10 +136,8 @@ func (p VerticalPlan) CalcWithRailway(railwayUSD float64) VerticalPlanCalc {
 	var c VerticalPlanCalc
 	tc := p.ExchangeRate
 	c.RailwayMXN = railwayUSD * tc
-	c.BucketMXN = p.BucketGB * p.BucketUSDPerGB * tc
-	c.InfraMXN = c.RailwayMXN + c.BucketMXN
-	c.MarginMXN = c.InfraMXN * p.MarginPct / 100
-	c.HostingMXN = c.InfraMXN + c.MarginMXN + p.FeeMXN
+	c.RailwayMarginMXN = c.RailwayMXN * p.MarginPct / 100
+	c.HostingMXN = c.RailwayMXN + c.RailwayMarginMXN + p.FeeMXN
 
 	c.AutoPriceMXN = p.SoftwareMXN + c.HostingMXN
 	if p.RoundTo9 {
@@ -111,14 +149,17 @@ func (p VerticalPlan) CalcWithRailway(railwayUSD float64) VerticalPlanCalc {
 		c.PriceMXN = c.AutoPriceMXN
 	}
 
-	if c.PriceMXN > 0 {
-		c.StripeMXN = (c.PriceMXN*p.StripePct/100 + p.StripeFixedMXN) * (1 + p.StripeIVAPct/100)
+	c.StorageChargeMXN = p.BucketGB * p.StoragePriceUSDPerGB * tc
+	c.BucketCostMXN = p.BucketGB * p.BucketUSDPerGB * tc
+	c.ChargeMXN = c.PriceMXN + c.StorageChargeMXN
+
+	if c.ChargeMXN > 0 {
+		c.StripeMXN = (c.ChargeMXN*p.StripePct/100 + p.StripeFixedMXN) * (1 + p.StripeIVAPct/100)
 	}
-	c.CFDIMXN = p.CFDIMXN
-	c.TotalCostMXN = c.InfraMXN + c.StripeMXN + c.CFDIMXN + p.OtherCostsMXN
-	c.NetMXN = c.PriceMXN - c.TotalCostMXN
-	if c.PriceMXN > 0 {
-		c.NetPct = c.NetMXN / c.PriceMXN * 100
+	c.TotalCostMXN = c.RailwayMXN + c.BucketCostMXN + c.StripeMXN + p.OtherCostsMXN
+	c.NetMXN = c.ChargeMXN - c.TotalCostMXN
+	if c.ChargeMXN > 0 {
+		c.NetPct = c.NetMXN / c.ChargeMXN * 100
 	}
 	return c
 }
@@ -137,38 +178,106 @@ func RoundUpTo9(x float64) float64 {
 	return r
 }
 
+// ── Textos del plan de ópticas ──────────────────────────
+
+// OpticaDescription — descripción del plan de ópticas.
+const OpticaDescription = "El sistema completo de tu óptica: recepción con punto de venta, citas, optometría, laboratorio e inventario, con usuarios ilimitados para tu equipo."
+
+// OpticaFeatures — características y su detalle (las líneas con "-").
+var OpticaFeatures = strings.Join([]string{
+	"Recepción con punto de venta",
+	"- Cobra con tarjeta, efectivo, transferencia, vales o cheque",
+	"- Ventas a crédito con abonos y saldo de cada cliente",
+	"- Tickets para imprimir en ticketera o compartir",
+	"- Corte de caja con conteo de efectivo, propinas y entradas o salidas de caja",
+	"- Reportes de ventas y de cortes para exportar",
+	"Citas",
+	"- Agenda por día y en calendario, con tipos de cita",
+	"- Página para que tus clientes agenden solos",
+	"- Liga para que tu cliente rastree su pedido",
+	"- Marca asistencia o cancelación y programa la próxima revisión (3, 6 o 12 meses)",
+	"- Reporte de citas para exportar",
+	"Optometría: examen de la vista e historial clínico",
+	"- Expediente de cada paciente con antecedentes e historial clínico",
+	"- Exámenes con graduación (esfera, cilindro y eje)",
+	"- Plantillas de examen a tu medida",
+	"- Compara los exámenes anteriores del paciente",
+	"- Ventas pendientes de mandar a laboratorio",
+	"- Garantías y reparaciones",
+	"Laboratorio",
+	"- Tablero de órdenes por etapas, cada una con su color",
+	"- Avanza las órdenes con un clic o con escáner",
+	"- Fechas de entrega: hoy, mañana o estimada",
+	"- Marca cuando el pedido está listo para recoger y cuando se entrega",
+	"Inventario de armazones y micas",
+	"- Artículos por categoría y tipo de armazón (oftálmico o sol, color, material)",
+	"- Precios y promociones por grupo de artículos",
+	"- Ajustes de existencia e historial de movimientos",
+	"- Conteo físico con escáner y comparación contra el sistema",
+	"- Impresión de etiquetas y números de rastreo",
+	"Usuarios ilimitados por rol",
+	"- Crea todos los usuarios que necesite tu equipo, sin costo extra",
+	"- Cada rol ve solo lo suyo: Recepción, Optometría, Laboratorio o Inventario",
+	"- Bitácora con la actividad de todo el equipo",
+	"Hosting y mantenimiento incluidos",
+	"- Tu sistema en la nube, desde cualquier computadora",
+	"- Actualizaciones y soporte sin costo extra",
+	"- El almacenamiento de fotos y archivos se cobra aparte, por GB usado",
+}, "\n")
+
+// Textos de la primera versión (mencionaban el bot y el CFDI). Si el plan
+// sigue con estos, el seed los cambia por los nuevos.
+const opticaDescriptionV1 = "Todo tu negocio en un solo lugar: recepción, optometría, laboratorio, inventario y un agente de WhatsApp que agenda y cobra por ti."
+
+var opticaFeaturesV1 = strings.Join([]string{
+	"Recepción con punto de venta y citas",
+	"Examen de la vista e historial clínico",
+	"Órdenes y tablero de laboratorio",
+	"Inventario de armazones y micas",
+	"Agente de WhatsApp que agenda y cobra",
+	"Usuarios por rol para tu equipo",
+	"Hosting, mantenimiento y factura (CFDI)",
+}, "\n")
+
+// UpgradeOpticaTexts cambia la descripción y las características de la
+// primera versión por las nuevas. Regresa true si cambió algo.
+func (p *VerticalPlan) UpgradeOpticaTexts() bool {
+	changed := false
+	if strings.TrimSpace(p.Description) == opticaDescriptionV1 {
+		p.Description = OpticaDescription
+		changed = true
+	}
+	if strings.TrimSpace(p.Features) == opticaFeaturesV1 {
+		p.Features = OpticaFeatures
+		changed = true
+	}
+	return changed
+}
+
 // DefaultOpticaPlan — plan inicial de ópticas (se crea si la tabla está vacía).
-// Costos: Railway $5 USD, 1 GB de bucket a $0.015, dólar a $20,
-// 40 % de margen, $40 de fee, Stripe 3.6 % + $3 + IVA, CFDI $2.
+// Costos: Railway $5 USD, 1 GB de bucket ($0.015 costo, $0.020 al cliente),
+// dólar a $20, 40 % de margen, $40 de fee, Stripe 3.6 % + $3 + IVA.
 func DefaultOpticaPlan() VerticalPlan {
 	return VerticalPlan{
-		Slug:        "optica",
-		Giro:        "Ópticas",
-		Name:        "Attomos para Ópticas",
-		Description: "Todo tu negocio en un solo lugar: recepción, optometría, laboratorio, inventario y un agente de WhatsApp que agenda y cobra por ti.",
-		Features: strings.Join([]string{
-			"Recepción con punto de venta y citas",
-			"Examen de la vista e historial clínico",
-			"Órdenes y tablero de laboratorio",
-			"Inventario de armazones y micas",
-			"Agente de WhatsApp que agenda y cobra",
-			"Usuarios por rol para tu equipo",
-			"Hosting, mantenimiento y factura (CFDI)",
-		}, "\n"),
-		Badge:          "Nuevo",
-		Active:         true,
-		PriceMode:      "auto",
-		SoftwareMXN:    300,
-		RoundTo9:       true,
-		RailwayUSD:     5,
-		BucketGB:       1,
-		BucketUSDPerGB: 0.015,
-		ExchangeRate:   20,
-		MarginPct:      40,
-		FeeMXN:         40,
-		StripePct:      3.6,
-		StripeFixedMXN: 3,
-		StripeIVAPct:   16,
-		CFDIMXN:        2,
+		Slug:                 "optica",
+		Giro:                 "Ópticas",
+		Name:                 "Attomos para Ópticas",
+		Description:          OpticaDescription,
+		Features:             OpticaFeatures,
+		Badge:                "Nuevo",
+		Active:               true,
+		PriceMode:            "auto",
+		SoftwareMXN:          300,
+		RoundTo9:             true,
+		RailwayUSD:           5,
+		BucketGB:             1,
+		BucketUSDPerGB:       0.015,
+		StoragePriceUSDPerGB: 0.02,
+		ExchangeRate:         20,
+		MarginPct:            40,
+		FeeMXN:               40,
+		StripePct:            3.6,
+		StripeFixedMXN:       3,
+		StripeIVAPct:         16,
 	}
 }

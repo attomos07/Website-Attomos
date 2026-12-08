@@ -161,6 +161,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     // Cargar datos de planes desde la API
     await loadPlansData();
+
+    // Plan por giro ("v-optica"): su precio sale de /admin/plans
+    await loadVerticalPlanIfNeeded();
     
     initLogoAnimation();
     initPaymentMethodToggle();
@@ -200,6 +203,32 @@ async function loadPlansData() {
         console.error('❌ Error cargando planes:', error);
         // Si falla, usar precios de respaldo
         plansData = getFallbackPlansData();
+    }
+}
+
+// ============================================
+// PLAN POR GIRO ("v-optica") — precio dinámico
+// ============================================
+
+async function loadVerticalPlanIfNeeded() {
+    const planId = new URLSearchParams(window.location.search).get('plan') || '';
+    if (!planId.startsWith('v-')) return;
+
+    try {
+        const response = await fetch(`/api/vertical-plans/${encodeURIComponent(planId)}`, { credentials: 'include' });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Plan no encontrado');
+
+        const plan = data.plan;
+        // El almacenamiento se cobra aparte, por GB usado
+        if (plan.storageLabel) {
+            plan.features = [...(plan.features || []), `Almacenamiento: $${plan.storageLabel} MXN por GB al mes, se cobra aparte por lo que uses`];
+        }
+        if (!plansData) plansData = getFallbackPlansData();
+        plansData = plansData.filter(p => p.id !== plan.id).concat(plan);
+        console.log('✅ Plan por giro cargado:', plan);
+    } catch (error) {
+        console.error('❌ Error cargando el plan por giro:', error);
     }
 }
 

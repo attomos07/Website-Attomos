@@ -2,9 +2,11 @@ package handlers
 
 // vertical_plans.go — planes por giro (index → "Software para tu giro").
 // El precio y los costos se editan desde /admin/plans; el index solo
-// muestra los planes activos con el precio ya calculado.
+// muestra los planes activos con el precio ya calculado. En el checkout
+// el plan se identifica como "v-<slug>" (ej. "v-optica").
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -15,28 +17,40 @@ import (
 
 	"attomos/config"
 	"attomos/models"
+	"attomos/payments"
 
 	"github.com/gin-gonic/gin"
 )
 
+// VerticalPlanPrefix — los planes por giro llegan al checkout como "v-optica".
+const VerticalPlanPrefix = "v-"
+
 var verticalSlugRe = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// EnsureVerticalPlanSeed crea el plan de ópticas la primera vez.
+// EnsureVerticalPlanSeed crea el plan de ópticas la primera vez y cambia
+// los textos de la primera versión (bot y CFDI) por los nuevos.
 func EnsureVerticalPlanSeed() {
-	var count int64
-	if err := config.DB.Model(&models.VerticalPlan{}).Count(&count).Error; err != nil {
-		log.Printf("⚠️  Planes por giro: no se pudo contar: %v", err)
+	var plans []models.VerticalPlan
+	if err := config.DB.Find(&plans).Error; err != nil {
+		log.Printf("⚠️  Planes por giro: no se pudieron leer: %v", err)
 		return
 	}
-	if count > 0 {
+	if len(plans) == 0 {
+		p := models.DefaultOpticaPlan()
+		if err := config.DB.Create(&p).Error; err != nil {
+			log.Printf("⚠️  Planes por giro: no se pudo crear el plan de ópticas: %v", err)
+			return
+		}
+		log.Println("✅ Planes por giro: plan de ópticas creado")
 		return
 	}
-	p := models.DefaultOpticaPlan()
-	if err := config.DB.Create(&p).Error; err != nil {
-		log.Printf("⚠️  Planes por giro: no se pudo crear el plan de ópticas: %v", err)
-		return
+	for i := range plans {
+		if plans[i].UpgradeOpticaTexts() {
+			if err := config.DB.Save(&plans[i]).Error; err == nil {
+				log.Printf("✅ Planes por giro: textos de %q actualizados", plans[i].Slug)
+			}
+		}
 	}
-	log.Println("✅ Planes por giro: plan de ópticas creado")
 }
 
 // getVerticalPlansPublic regresa los planes activos para el index.
@@ -51,6 +65,7 @@ func getVerticalPlansPublic() []gin.H {
 		calc := p.Calc()
 		out = append(out, gin.H{
 			"slug":            p.Slug,
+			"planId":          VerticalPlanPrefix + p.Slug,
 			"giro":            p.Giro,
 			"name":            p.Name,
 			"description":     p.Description,
@@ -58,10 +73,85 @@ func getVerticalPlansPublic() []gin.H {
 			"badge":           p.Badge,
 			"previewImageUrl": p.PreviewImageURL,
 			"price":           calc.PriceMXN,
-			"priceLabel":      formatMXN(calc.PriceMXN), // "1,299" o "489.50"
+			"priceLabel":      formatMXN(calc.PriceMXN),                         // "1,299" o "489.50"
+			"storageLabel":    formatMXNCents(p.StoragePriceMXNPerGB()),         // "0.40"
+			"hasStorage":      p.StoragePriceUSDPerGB > 0 && p.ExchangeRate > 0, // muestra la nota de almacenamiento
 		})
 	}
 	return out
+}
+
+// findVerticalPlan busca un plan activo por "v-optica" o "optica".
+func findVerticalPlan(planID string) (*models.VerticalPlan, error) {
+	slug := strings.TrimPrefix(planID, VerticalPlanPrefix)
+	if slug == "" {
+		return nil, errors.New("plan vacío")
+	}
+	var p models.VerticalPlan
+	if err := config.DB.Where("slug = ? AND active = ?", slug, true).First(&p).Error; err != nil {
+		return nil, fmt.Errorf("plan %q no encontrado", slug)
+	}
+	return &p, nil
+}
+
+// IsVerticalPlanID — true para "v-optica", "v-dental", etc.
+func IsVerticalPlanID(planID string) bool {
+	return strings.HasPrefix(planID, VerticalPlanPrefix)
+}
+
+// verticalPlanDisplayName — "Attomos para Ópticas" a partir de "v-optica".
+func verticalPlanDisplayName(planID string) string {
+	if p, err := findVerticalPlan(planID); err == nil {
+		return p.Name
+	}
+	return planID
+}
+
+// GetVerticalPlanPublic — GET /api/vertical-plans/:slug
+// Lo usa el checkout para mostrar el plan con el mismo formato que /api/plans-data.
+func GetVerticalPlanPublic(c *gin.Context) {
+	p, err := findVerticalPlan(c.Param("slug"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Plan no encontrado"})
+		return
+	}
+	calc := p.Calc()
+	price := gin.H{"amount": calc.PriceMXN, "currency": "MXN"}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"plan": gin.H{
+			"id":           VerticalPlanPrefix + p.Slug,
+			"name":         p.Name,
+			"displayName":  p.Name,
+			"monthly":      price,
+			"annual":       price, // solo se cobra mensual
+			"features":     p.FeatureTitles(),
+			"storageLabel": formatMXNCents(p.StoragePriceMXNPerGB()),
+			"monthlyOnly":  true,
+		},
+	})
+}
+
+// verticalPlanStripePrice regresa el producto de Stripe del plan (lo crea
+// la primera vez) y el precio actual en centavos.
+func verticalPlanStripePrice(svc *payments.StripeService, p *models.VerticalPlan) (productID string, amountCents int64, err error) {
+	calc := p.Calc()
+	amountCents = int64(math.Round(calc.PriceMXN * 100))
+	if amountCents <= 0 {
+		return "", 0, errors.New("el plan no tiene precio")
+	}
+	if p.StripeProductID != "" {
+		return p.StripeProductID, amountCents, nil
+	}
+	prod, err := svc.CreateProduct(p.Name, map[string]string{"vertical_plan": p.Slug})
+	if err != nil {
+		return "", 0, err
+	}
+	p.StripeProductID = prod.ID
+	if err := config.DB.Model(p).Update("stripe_product_id", prod.ID).Error; err != nil {
+		log.Printf("⚠️  Planes por giro: no se guardó el producto de Stripe de %q: %v", p.Slug, err)
+	}
+	return prod.ID, amountCents, nil
 }
 
 // ── Admin ───────────────────────────────────────────────
@@ -135,14 +225,20 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 		return
 	}
 	for _, v := range []float64{in.SoftwareMXN, in.PriceMXN, in.RailwayUSD, in.BucketGB, in.BucketUSDPerGB,
-		in.OtherCostsMXN, in.MarginPct, in.FeeMXN, in.StripePct, in.StripeFixedMXN, in.StripeIVAPct, in.CFDIMXN} {
+		in.StoragePriceUSDPerGB, in.OtherCostsMXN, in.MarginPct, in.FeeMXN, in.StripePct, in.StripeFixedMXN, in.StripeIVAPct} {
 		if v < 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Los montos no pueden ser negativos."})
 			return
 		}
 	}
 
-	// Se copian campo por campo para no tocar ID ni fechas.
+	// Si cambia el nombre, el producto de Stripe se crea de nuevo con el
+	// nombre nuevo (las suscripciones que ya existen no se tocan).
+	if p.ID != 0 && p.Name != in.Name {
+		p.StripeProductID = ""
+	}
+
+	// Se copian campo por campo para no tocar ID, fechas ni el producto de Stripe.
 	p.Slug = slug
 	p.Giro = in.Giro
 	p.Name = in.Name
@@ -159,6 +255,7 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	p.RailwayUSD = in.RailwayUSD
 	p.BucketGB = in.BucketGB
 	p.BucketUSDPerGB = in.BucketUSDPerGB
+	p.StoragePriceUSDPerGB = in.StoragePriceUSDPerGB
 	p.OtherCostsMXN = in.OtherCostsMXN
 	p.ExchangeRate = in.ExchangeRate
 	p.MarginPct = in.MarginPct
@@ -166,7 +263,6 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	p.StripePct = in.StripePct
 	p.StripeFixedMXN = in.StripeFixedMXN
 	p.StripeIVAPct = in.StripeIVAPct
-	p.CFDIMXN = in.CFDIMXN
 
 	// Save() escribe también los false/0 (Active, RoundTo9), a diferencia de Updates().
 	if err := config.DB.Save(&p).Error; err != nil {
@@ -196,16 +292,30 @@ func formatMXN(v float64) string {
 	if cents < 0 {
 		cents = 0
 	}
-	whole := strconv.FormatInt(cents/100, 10)
+	out := groupThousands(cents / 100)
+	if frac := cents % 100; frac != 0 {
+		out += fmt.Sprintf(".%02d", frac)
+	}
+	return out
+}
+
+// formatMXNCents: siempre con centavos (0.4 → "0.40").
+func formatMXNCents(v float64) string {
+	cents := int64(math.Round(v * 100))
+	if cents < 0 {
+		cents = 0
+	}
+	return fmt.Sprintf("%s.%02d", groupThousands(cents/100), cents%100)
+}
+
+func groupThousands(n int64) string {
+	whole := strconv.FormatInt(n, 10)
 	var b strings.Builder
 	for i, ch := range whole {
 		if i > 0 && (len(whole)-i)%3 == 0 {
 			b.WriteByte(',')
 		}
 		b.WriteRune(ch)
-	}
-	if frac := cents % 100; frac != 0 {
-		b.WriteString(fmt.Sprintf(".%02d", frac))
 	}
 	return b.String()
 }

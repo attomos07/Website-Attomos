@@ -304,6 +304,9 @@ func activateSubscriptionFromPaymentIntent(piID string, userID uint, plan, billi
 		"proton": "Protón", "neutron": "Neutrón", "electron": "Electrón",
 	}
 	displayName := planDisplay[plan]
+	if displayName == "" && IsVerticalPlanID(plan) {
+		displayName = verticalPlanDisplayName(plan) // "Attomos para Ópticas"
+	}
 	if displayName == "" {
 		displayName = plan
 	}

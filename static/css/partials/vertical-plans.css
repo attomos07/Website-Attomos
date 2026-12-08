@@ -137,8 +137,169 @@
   margin-bottom: 18px;
 }
 
-.vp-card .plan-features {
-  margin-bottom: 28px;
+/* Nota de almacenamiento (se cobra aparte, por GB usado) */
+.vp-storage {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: -4px 0 18px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--at-cyan-tint, rgba(6, 182, 212, 0.1));
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--at-label-2, #3a3a3c);
+}
+
+.vp-storage i {
+  margin-top: 2px;
+  font-size: 16px;
+  color: var(--at-cyan-dark, #0891b2);
+}
+
+.vp-storage strong {
+  color: var(--at-label, #1d1d1f);
+}
+
+/* ── Características con detalle (botón +) ───────────────── */
+.vp-features {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 0;
+}
+
+.vp-feature {
+  border-bottom: 1px solid var(--at-sep, rgba(60, 60, 67, 0.12));
+}
+
+.vp-feature:last-child {
+  border-bottom: 0;
+}
+
+.vp-feature-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  color: var(--at-label, #1d1d1f);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vp-feature-head.is-static {
+  cursor: default;
+}
+
+.vp-feature-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Botón + que gira a − al abrir */
+.vp-feature-toggle {
+  position: relative;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--at-cyan-tint, rgba(6, 182, 212, 0.12));
+  transition: background 0.25s ease, transform 0.45s var(--ios-spring, ease);
+}
+
+.vp-feature-toggle::before,
+.vp-feature-toggle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 11px;
+  height: 2px;
+  margin: -1px 0 0 -5.5px;
+  border-radius: 2px;
+  background: var(--at-cyan-dark, #0891b2);
+  transition: transform 0.35s var(--ios-spring, ease), background 0.25s ease;
+}
+
+.vp-feature-toggle::after {
+  transform: rotate(90deg);
+}
+
+.vp-feature-head:hover .vp-feature-toggle {
+  background: rgba(6, 182, 212, 0.2);
+}
+
+.vp-feature-head[aria-expanded="true"] .vp-feature-toggle {
+  background: var(--at-cyan, #06b6d4);
+}
+
+.vp-feature-head[aria-expanded="true"] .vp-feature-toggle::before,
+.vp-feature-head[aria-expanded="true"] .vp-feature-toggle::after {
+  background: #fff;
+}
+
+.vp-feature-head[aria-expanded="true"] .vp-feature-toggle::after {
+  transform: rotate(0deg);
+}
+
+.vp-feature-head:focus-visible {
+  outline: 2px solid var(--at-cyan, #06b6d4);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.vp-feature-body {
+  overflow: hidden;
+}
+
+.vp-feature-body ul {
+  list-style: none;
+  margin: 0 0 14px 34px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--at-bg-2, #f5f5f7);
+}
+
+.vp-feature-body li {
+  position: relative;
+  padding: 4px 0 4px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--at-label-2, #3a3a3c);
+}
+
+.vp-feature-body li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--at-cyan, #06b6d4);
+}
+
+.vp-feature-body.is-open {
+  animation: vpDetail 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes vpDetail {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.vp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .vp-actions {
@@ -187,14 +348,22 @@
   font-size: 18px;
 }
 
+.vp-btn.is-loading {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
 .vp-btn:active {
   transform: scale(0.96);
   transition-duration: 0.12s;
 }
 
 /* ── Contenedor cuadrado con la PC ───────────────────────── */
+/* Se queda fijo mientras se leen las características */
 .vp-preview {
-  position: relative;
+  position: sticky;
+  top: 110px;
+  align-self: start;
   aspect-ratio: 1 / 1;
   width: 100%;
   max-height: 760px;
@@ -518,7 +687,7 @@
   color: #636366;
 }
 
-.vp-tag.wa       { background: rgba(37, 211, 102, 0.14); color: #128c4a; }
+.vp-tag.online   { background: rgba(6, 182, 212, 0.12);  color: #0891b2; }
 .vp-status.proc  { background: rgba(245, 158, 11, 0.14); color: #b45309; }
 .vp-status.ready { background: rgba(6, 182, 212, 0.12);  color: #0891b2; }
 .vp-status.done  { background: rgba(16, 185, 129, 0.12); color: #047857; }
@@ -556,7 +725,7 @@
   height: 2.2em;
   padding: 0.5em;
   border-radius: 0.7em;
-  background: #25d366;
+  background: #06b6d4;
   color: #fff;
 }
 
@@ -577,6 +746,8 @@
 
   /* En celular la PC va primero, el precio después */
   .vp-preview {
+    position: relative;
+    top: auto;
     order: -1;
     border-radius: 28px;
   }
@@ -603,7 +774,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .vp-pane.active,
-  .vp-stat {
+  .vp-stat,
+  .vp-feature-body.is-open {
     animation: none;
   }
 

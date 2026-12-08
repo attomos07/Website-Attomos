@@ -9,6 +9,7 @@ import (
 	"github.com/stripe/stripe-go/v78/customer"
 	"github.com/stripe/stripe-go/v78/paymentintent"
 	"github.com/stripe/stripe-go/v78/price"
+	"github.com/stripe/stripe-go/v78/product"
 	"github.com/stripe/stripe-go/v78/subscription"
 )
 
@@ -76,6 +77,51 @@ func (s *StripeService) CreateSubscription(customerID, priceID string) (*stripe.
 		},
 	}
 
+	return subscription.New(params)
+}
+
+// CreateProduct crea un producto en Stripe (lo usan los planes por giro,
+// que no tienen Price ID fijo porque su precio se edita desde el admin).
+func (s *StripeService) CreateProduct(name string, metadata map[string]string) (*stripe.Product, error) {
+	params := &stripe.ProductParams{
+		Name: stripe.String(name),
+	}
+	for k, v := range metadata {
+		params.AddMetadata(k, v)
+	}
+	return product.New(params)
+}
+
+// CreateSubscriptionWithAmount crea una suscripción mensual con un precio
+// calculado al momento (price_data), sin Price ID guardado en variables de
+// entorno. Si el precio del plan cambia después, las suscripciones que ya
+// existen se quedan con el precio con el que se crearon.
+func (s *StripeService) CreateSubscriptionWithAmount(customerID, productID string, amountCents int64, currency string, metadata map[string]string) (*stripe.Subscription, error) {
+	params := &stripe.SubscriptionParams{
+		Customer: stripe.String(customerID),
+		Items: []*stripe.SubscriptionItemsParams{
+			{
+				PriceData: &stripe.SubscriptionItemPriceDataParams{
+					Currency:   stripe.String(currency),
+					Product:    stripe.String(productID),
+					UnitAmount: stripe.Int64(amountCents),
+					Recurring: &stripe.SubscriptionItemPriceDataRecurringParams{
+						Interval: stripe.String("month"),
+					},
+				},
+			},
+		},
+		PaymentBehavior: stripe.String("default_incomplete"),
+		PaymentSettings: &stripe.SubscriptionPaymentSettingsParams{
+			SaveDefaultPaymentMethod: stripe.String("on_subscription"),
+		},
+		Expand: []*string{
+			stripe.String("latest_invoice.payment_intent"),
+		},
+	}
+	for k, v := range metadata {
+		params.AddMetadata(k, v)
+	}
 	return subscription.New(params)
 }
 

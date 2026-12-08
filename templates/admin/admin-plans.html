@@ -398,7 +398,7 @@
                         <div class="stat-icon cyan"><i class="lni lni-tag"></i></div>
                         <div>
                             <div class="stat-value" id="statPrice">—</div>
-                            <div class="stat-label">El cliente paga al mes</div>
+                            <div class="stat-label">El cliente paga al mes (con almacenamiento)</div>
                         </div>
                     </div>
                     <div class="stat-card">
@@ -459,8 +459,8 @@
                                     </div>
                                     <div class="field full">
                                         <label for="fFeatures">Características</label>
-                                        <textarea id="fFeatures" rows="7"></textarea>
-                                        <span class="hint">Una por línea.</span>
+                                        <textarea id="fFeatures" rows="14"></textarea>
+                                        <span class="hint">Una característica por línea. Las líneas que empiezan con «-» son su detalle y se ven en el index con el botón +.</span>
                                     </div>
                                     <div class="field full">
                                         <label for="fPreview">Imagen del software (opcional)</label>
@@ -506,13 +506,13 @@
                                     <div class="field" id="roundField">
                                         <label>&nbsp;</label>
                                         <div class="switch-row">
-                                            <span class="txt">Redondear a 9<small>480.42 → 489</small></span>
+                                            <span class="txt">Redondear a 9<small>480 → 489</small></span>
                                             <label class="switch"><input type="checkbox" id="fRound"/><span class="slider"></span></label>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="price-result">
-                                    <span class="lbl" id="priceResultLbl">Precio en el index<small>software + hosting con margen y fee</small></span>
+                                    <span class="lbl" id="priceResultLbl">Precio en el index<small>software + Railway con margen y fee</small></span>
                                     <span class="val" id="priceResult">—</span>
                                 </div>
                             </div>
@@ -520,8 +520,8 @@
 
                         <div class="card">
                             <div class="card-header">
-                                <h2><i class="lni lni-cloud"></i> Costos de infraestructura</h2>
-                                <span class="card-meta">Lo que pagas tú</span>
+                                <h2><i class="lni lni-cloud"></i> Hosting y almacenamiento</h2>
+                                <span class="card-meta">Lo que pagas tú y lo que cobras</span>
                             </div>
                             <div class="card-body">
                                 <div class="form-grid">
@@ -540,13 +540,18 @@
                                         <div class="affix suffix"><input type="number" id="fBucketGB" min="0" step="0.1"/><span class="suf">GB</span></div>
                                     </div>
                                     <div class="field">
-                                        <label for="fBucketPrice">Precio del bucket</label>
+                                        <label for="fBucketPrice">Te cobra Railway</label>
                                         <div class="affix suffix"><input type="number" id="fBucketPrice" min="0" step="0.001"/><span class="suf">USD/GB</span></div>
+                                    </div>
+                                    <div class="field full">
+                                        <label for="fStoragePrice">Le cobras al cliente</label>
+                                        <div class="affix suffix"><input type="number" id="fStoragePrice" min="0" step="0.001"/><span class="suf">USD/GB</span></div>
+                                        <span class="hint" id="storageHint">Se cobra aparte, por GB usado.</span>
                                     </div>
                                     <div class="field full">
                                         <label for="fOther">Otros costos</label>
                                         <div class="affix"><span class="pre">$</span><input type="number" id="fOther" min="0" step="0.01"/></div>
-                                        <span class="hint">MXN al mes: mensajes de Meta, dominio, etc. No llevan margen.</span>
+                                        <span class="hint">MXN al mes: dominio, etc. No llevan margen.</span>
                                     </div>
                                 </div>
                             </div>
@@ -559,16 +564,12 @@
                             <div class="card-body">
                                 <div class="form-grid three">
                                     <div class="field">
-                                        <label for="fMargin">Margen sobre infra</label>
+                                        <label for="fMargin">Margen sobre Railway</label>
                                         <div class="affix suffix"><input type="number" id="fMargin" min="0" step="0.1"/><span class="suf">%</span></div>
                                     </div>
                                     <div class="field">
                                         <label for="fFee">Fee fijo</label>
                                         <div class="affix"><span class="pre">$</span><input type="number" id="fFee" min="0" step="0.01"/></div>
-                                    </div>
-                                    <div class="field">
-                                        <label for="fCfdi">CFDI (timbre)</label>
-                                        <div class="affix"><span class="pre">$</span><input type="number" id="fCfdi" min="0" step="0.01"/></div>
                                     </div>
                                     <div class="field">
                                         <label for="fStripePct">Stripe</label>
@@ -614,9 +615,9 @@
                                     <thead>
                                         <tr>
                                             <th>Railway</th>
-                                            <th class="num">Infra</th>
+                                            <th class="num">Railway MXN</th>
                                             <th class="num">Cliente paga</th>
-                                            <th class="num">Comisiones</th>
+                                            <th class="num">Otros costos</th>
                                             <th class="num">Te queda</th>
                                             <th class="num">Margen</th>
                                         </tr>
@@ -628,7 +629,7 @@
 
                         <div class="note">
                             <i class="lni lni-information"></i>
-                            <span>El plan Hobby de Railway cobra mínimo $5 USD por workspace, no por cliente: si tienes varios clientes en un mismo workspace, ese mínimo se reparte. Stripe se descuenta de lo que te depositan y el CFDI lo pagas tú al timbrar.</span>
+                            <span>El precio del index es solo el plan; el almacenamiento se suma al cobro según los GB que use el cliente. El plan Hobby de Railway cobra mínimo $5 USD por workspace, no por cliente: si tienes varios clientes en un mismo workspace, ese mínimo se reparte. Stripe se descuenta de lo que te depositan. Si cambias el precio, solo aplica a los clientes que paguen después; los que ya pagan se quedan con su precio.</span>
                         </div>
 
                     </div>

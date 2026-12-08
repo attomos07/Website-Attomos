@@ -204,6 +204,7 @@ func main() {
 
 	// Plans Data API - Obtener datos de planes dinámicamente (PÚBLICO)
 	router.GET("/api/plans-data", handlers.GetPlansDataAPI)
+	router.GET("/api/vertical-plans/:slug", handlers.GetVerticalPlanPublic) // plan por giro para el checkout ("v-optica")
 
 	// ============================================
 	// GOOGLE OAUTH ROUTES

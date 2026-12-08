@@ -4,12 +4,15 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 
 	"attomos/config"
 	"attomos/models"
 
 	"attomos/payments"
+
 	"github.com/gin-gonic/gin"
+	"github.com/stripe/stripe-go/v78"
 )
 
 type CheckoutRequest struct {
@@ -97,14 +100,30 @@ func CreateCheckoutSession(c *gin.Context) {
 		}
 	}
 
-	// ── Obtener Price ID del plan ────────────────────────────────────────────
-	priceID := stripeService.GetPriceIDForPlan(req.Plan, req.BillingPeriod)
-	if priceID == "" {
-		log.Printf("❌ [CHECKOUT] No se encontró Price ID para plan=%s billing=%s", req.Plan, req.BillingPeriod)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Plan inválido o no configurado"})
-		return
+	// ── Plan por giro ("v-optica"): precio dinámico desde /admin/plans ───────
+	// No tiene Price ID fijo: se cobra el precio que tenga el plan hoy.
+	var verticalPlan *models.VerticalPlan
+	if IsVerticalPlanID(req.Plan) {
+		verticalPlan, err = findVerticalPlan(req.Plan)
+		if err != nil {
+			log.Printf("❌ [CHECKOUT] %v", err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Plan inválido o no disponible"})
+			return
+		}
+		req.BillingPeriod = "monthly" // los planes por giro solo se cobran mensual
 	}
-	log.Printf("✅ [CHECKOUT] Price ID: %s", priceID)
+
+	// ── Obtener Price ID del plan ────────────────────────────────────────────
+	priceID := ""
+	if verticalPlan == nil {
+		priceID = stripeService.GetPriceIDForPlan(req.Plan, req.BillingPeriod)
+		if priceID == "" {
+			log.Printf("❌ [CHECKOUT] No se encontró Price ID para plan=%s billing=%s", req.Plan, req.BillingPeriod)
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Plan inválido o no configurado"})
+			return
+		}
+		log.Printf("✅ [CHECKOUT] Price ID: %s", priceID)
+	}
 
 	// ── Cancelar suscripción Stripe anterior si existe ───────────────────────
 	if subscription.StripeSubscriptionID != "" {
@@ -116,7 +135,20 @@ func CreateCheckoutSession(c *gin.Context) {
 
 	// ── Crear Subscription recurrente en Stripe ──────────────────────────────
 	log.Printf("🔔 [CHECKOUT] Creando Subscription recurrente en Stripe...")
-	stripeSub, err := stripeService.CreateSubscription(stripeCustomerID, priceID)
+	var stripeSub *stripe.Subscription
+	if verticalPlan != nil {
+		productID, amountCents, perr := verticalPlanStripePrice(stripeService, verticalPlan)
+		if perr != nil {
+			log.Printf("❌ [CHECKOUT] Error preparando el plan %s en Stripe: %v", req.Plan, perr)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al crear la suscripción"})
+			return
+		}
+		log.Printf("✅ [CHECKOUT] Plan por giro %s | Producto: %s | $%.2f MXN al mes", req.Plan, productID, float64(amountCents)/100)
+		stripeSub, err = stripeService.CreateSubscriptionWithAmount(stripeCustomerID, productID, amountCents, "mxn",
+			map[string]string{"plan": req.Plan, "user_id": strconv.FormatUint(uint64(user.ID), 10)})
+	} else {
+		stripeSub, err = stripeService.CreateSubscription(stripeCustomerID, priceID)
+	}
 	if err != nil {
 		log.Printf("❌ [CHECKOUT] Error creando Subscription en Stripe: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al crear la suscripción"})
@@ -127,6 +159,9 @@ func CreateCheckoutSession(c *gin.Context) {
 
 	// Guardar StripeSubscriptionID y StripePriceID en BD (estado aún pending_payment)
 	subscription.StripeSubscriptionID = stripeSub.ID
+	if priceID == "" && stripeSub.Items != nil && len(stripeSub.Items.Data) > 0 && stripeSub.Items.Data[0].Price != nil {
+		priceID = stripeSub.Items.Data[0].Price.ID // precio que Stripe creó con price_data
+	}
 	subscription.StripePriceID = priceID
 	subscription.Plan = req.Plan
 	subscription.BillingCycle = req.BillingPeriod
