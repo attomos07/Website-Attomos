@@ -22,6 +22,31 @@
             t.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         panes.forEach((p) => p.classList.toggle('active', p.dataset.slug === slug));
+        if (seen) loadVideos();
+    }
+
+    // ── Video de YouTube en la PC ───────────────────────
+    // El iframe se crea hasta que la sección está a la vista (y solo el del
+    // giro activo), así no se carga YouTube a quien no llega a esta parte.
+    let seen = false;
+    function loadVideos() {
+        section.querySelectorAll('.vp-pane.active .vp-video:not(.is-loaded)').forEach((box) => {
+            const id = box.dataset.videoId;
+            if (!/^[A-Za-z0-9_-]{11}$/.test(id || '')) return;
+            const params = new URLSearchParams({
+                autoplay: '1', mute: '1', loop: '1', playlist: id,
+                playsinline: '1', rel: '0', modestbranding: '1',
+            });
+            const iframe = document.createElement('iframe');
+            iframe.src = `https://www.youtube-nocookie.com/embed/${id}?${params}`;
+            iframe.title = box.dataset.title || 'Video';
+            iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+            iframe.allowFullscreen = true;
+            iframe.loading = 'lazy';
+            iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+            box.appendChild(iframe);
+            box.classList.add('is-loaded');
+        });
     }
 
     tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.slug)));
@@ -70,7 +95,14 @@
 
     // ── Entrada suave ───────────────────────────────────
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || !('IntersectionObserver' in window)) return;
+    if (!('IntersectionObserver' in window)) { seen = true; loadVideos(); return; }
+    if (reduce) {
+        const vio = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) { seen = true; loadVideos(); vio.disconnect(); }
+        }, { rootMargin: '200px 0px' });
+        vio.observe(section);
+        return;
+    }
 
     section.style.opacity = '0';
     section.style.transform = 'translateY(40px) scale(0.97)';
@@ -81,6 +113,8 @@
             if (!e.isIntersecting) return;
             section.style.opacity = '1';
             section.style.transform = 'none';
+            seen = true;
+            loadVideos();
             // Reinicia la animación de las cards del mockup para que se vean al llegar.
             section.querySelectorAll('.vp-pane.active .vp-stat').forEach((el) => {
                 el.style.animation = 'none';

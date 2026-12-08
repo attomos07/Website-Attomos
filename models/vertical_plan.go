@@ -2,6 +2,8 @@ package models
 
 import (
 	"math"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -30,8 +32,8 @@ type VerticalPlan struct {
 	// detalle de la característica de arriba (se ven con el botón "+").
 	Features string `gorm:"type:text" json:"features"`
 	Badge    string `gorm:"size:60" json:"badge"`
-	// Imagen opcional del software en la PC. Vacía = mockup HTML del giro.
-	PreviewImageURL string `gorm:"size:600" json:"previewImageUrl"`
+	// Video de YouTube que se ve en la PC del index. Vacío = mockup HTML del giro.
+	PreviewVideoURL string `gorm:"size:600" json:"previewVideoUrl"`
 	Active          bool   `gorm:"default:true" json:"active"`
 	SortOrder       int    `gorm:"default:0" json:"sortOrder"`
 
@@ -118,6 +120,45 @@ func (p VerticalPlan) FeatureTitles() []string {
 		out = append(out, f.Title)
 	}
 	return out
+}
+
+var youtubeIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+
+// YouTubeID saca el ID del video de una liga de YouTube:
+// youtube.com/watch?v=ID, youtu.be/ID, /embed/ID, /shorts/ID, /live/ID.
+// Regresa "" si la liga no es de YouTube o no trae un ID válido.
+func YouTubeID(link string) string {
+	link = strings.TrimSpace(link)
+	if link == "" {
+		return ""
+	}
+	if !strings.Contains(link, "://") {
+		link = "https://" + link
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	host = strings.TrimPrefix(host, "m.")
+	var id string
+	switch host {
+	case "youtu.be":
+		id = strings.Trim(u.Path, "/")
+	case "youtube.com", "youtube-nocookie.com", "music.youtube.com":
+		if v := u.Query().Get("v"); v != "" {
+			id = v
+		} else {
+			parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+			if len(parts) == 2 && (parts[0] == "embed" || parts[0] == "shorts" || parts[0] == "live" || parts[0] == "v") {
+				id = parts[1]
+			}
+		}
+	}
+	if !youtubeIDRe.MatchString(id) {
+		return ""
+	}
+	return id
 }
 
 // StoragePriceMXNPerGB — precio del almacenamiento al cliente en pesos.

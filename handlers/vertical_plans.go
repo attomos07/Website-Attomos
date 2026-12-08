@@ -64,18 +64,18 @@ func getVerticalPlansPublic() []gin.H {
 	for _, p := range plans {
 		calc := p.Calc()
 		out = append(out, gin.H{
-			"slug":            p.Slug,
-			"planId":          VerticalPlanPrefix + p.Slug,
-			"giro":            p.Giro,
-			"name":            p.Name,
-			"description":     p.Description,
-			"features":        p.FeatureList(),
-			"badge":           p.Badge,
-			"previewImageUrl": p.PreviewImageURL,
-			"price":           calc.PriceMXN,
-			"priceLabel":      formatMXN(calc.PriceMXN),                         // "1,299" o "489.50"
-			"storageLabel":    formatMXNCents(p.StoragePriceMXNPerGB()),         // "0.40"
-			"hasStorage":      p.StoragePriceUSDPerGB > 0 && p.ExchangeRate > 0, // muestra la nota de almacenamiento
+			"slug":         p.Slug,
+			"planId":       VerticalPlanPrefix + p.Slug,
+			"giro":         p.Giro,
+			"name":         p.Name,
+			"description":  planDescriptionHTML(p.Description), // HTML del editor, ya saneado
+			"features":     p.FeatureList(),
+			"badge":        p.Badge,
+			"videoId":      models.YouTubeID(p.PreviewVideoURL), // "" = se muestra el mockup
+			"price":        calc.PriceMXN,
+			"priceLabel":   formatMXN(calc.PriceMXN),                         // "1,299" o "489.50"
+			"storageLabel": formatMXNCents(p.StoragePriceMXNPerGB()),         // "0.40"
+			"hasStorage":   p.StoragePriceUSDPerGB > 0 && p.ExchangeRate > 0, // muestra la nota de almacenamiento
 		})
 	}
 	return out
@@ -216,6 +216,10 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	if in.PriceMode != "manual" {
 		in.PriceMode = "auto"
 	}
+	if v := strings.TrimSpace(in.PreviewVideoURL); v != "" && models.YouTubeID(v) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "La liga del video no es de YouTube o no se reconoce."})
+		return
+	}
 	if in.ExchangeRate <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "El tipo de cambio debe ser mayor a 0."})
 		return
@@ -242,10 +246,10 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	p.Slug = slug
 	p.Giro = in.Giro
 	p.Name = in.Name
-	p.Description = strings.TrimSpace(in.Description)
+	p.Description = sanitizePlanHTML(in.Description)
 	p.Features = strings.TrimSpace(in.Features)
 	p.Badge = strings.TrimSpace(in.Badge)
-	p.PreviewImageURL = strings.TrimSpace(in.PreviewImageURL)
+	p.PreviewVideoURL = strings.TrimSpace(in.PreviewVideoURL)
 	p.Active = in.Active
 	p.SortOrder = in.SortOrder
 	p.PriceMode = in.PriceMode

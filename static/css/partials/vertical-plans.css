@@ -137,6 +137,16 @@
   margin-bottom: 18px;
 }
 
+/* Descripción con formato (sale del editor del admin) */
+.vp-desc p { margin: 0 0 8px; }
+.vp-desc p:last-child { margin-bottom: 0; }
+.vp-desc ul,
+.vp-desc ol { margin: 6px 0 8px; padding-left: 20px; }
+.vp-desc li { margin: 2px 0; }
+.vp-desc a { color: var(--at-cyan-dark, #0891b2); text-decoration: underline; }
+.vp-desc strong,
+.vp-desc b { color: var(--at-label, #1d1d1f); }
+
 /* Nota de almacenamiento (se cobra aparte, por GB usado) */
 .vp-storage {
   display: flex;
@@ -400,6 +410,24 @@
   box-shadow: 0 30px 60px -24px rgba(15, 23, 42, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   container-type: inline-size;
   overflow: hidden;
+}
+
+/* Video de YouTube dentro de la pantalla */
+.vp-video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+}
+
+.vp-video iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .vp-shot {

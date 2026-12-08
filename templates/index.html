@@ -270,7 +270,7 @@
                 <span>+ almacenamiento: <strong>${{$p.storageLabel}} MXN por GB</strong> al mes. Solo pagas lo que uses en fotos y archivos.</span>
             </p>
             {{end}}
-            {{if $p.description}}<p class="plan-description">{{$p.description}}</p>{{end}}
+            {{if $p.description}}<div class="plan-description vp-desc">{{$p.description}}</div>{{end}}
 
             <!-- Cada característica abre su detalle con el botón + -->
             <ul class="vp-features">
@@ -307,9 +307,12 @@
 
         <!-- Derecha: el software en la PC -->
         <div class="vp-preview">
-            {{if $p.previewImageUrl}}
-            <div class="vp-monitor" aria-hidden="true">
-                <div class="vp-screen"><img class="vp-shot" src="{{$p.previewImageUrl}}" alt="" loading="lazy"/></div>
+            {{if $p.videoId}}
+            <!-- Video de YouTube en la pantalla (se carga al llegar a la sección) -->
+            <div class="vp-monitor">
+                <div class="vp-screen">
+                    <div class="vp-video" data-video-id="{{$p.videoId}}" data-title="{{$p.name}}"></div>
+                </div>
                 <div class="vp-neck"></div>
                 <div class="vp-base"></div>
             </div>
