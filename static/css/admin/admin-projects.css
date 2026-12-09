@@ -1,0 +1,93 @@
+/* ============================================================
+   admin-projects.css — Admin → Proyectos (white label)
+   Se apoya en admin-plans.css (tablas, indicadores, avisos) y en
+   los estilos del panel del cliente (modales, campos, botones).
+   ============================================================ */
+
+/* Aviso: falta el token de Railway */
+.vpj-alert {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #92400e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.vpj-alert svg { flex: 0 0 20px; width: 20px; height: 20px; fill: none; stroke: #f59e0b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vpj-alert strong { display: block; font-size: 14px; color: #78350f; }
+.vpj-alert code { padding: 1px 6px; border-radius: 6px; background: rgba(245, 158, 11, 0.15); font-size: 12px; }
+
+/* Tabla: el cliente y el dominio pueden partirse en dos líneas para que
+   las acciones siempre quepan sin desplazar la tabla */
+.vpj-table td { vertical-align: middle; }
+.vpj-table th,
+.vpj-table td { padding-left: 12px; padding-right: 12px; }
+.vpj-table td.vpj-client-cell,
+.vpj-table td.vpj-domain { white-space: normal; word-break: break-word; min-width: 140px; }
+.vpj-table td.vpj-client-cell { max-width: 260px; }
+.vpj-client-cell strong { display: block; font-weight: 700; color: var(--ink, #1a1a1a); }
+.vpj-client-cell span { display: block; font-size: 12px; color: var(--muted, #6b7280); }
+.vpj-table a { color: #0891b2; text-decoration: none; font-weight: 600; }
+.vpj-table a:hover { text-decoration: underline; }
+.vpj-muted { color: var(--muted, #9ca3af); font-size: 12.5px; }
+
+.vpj-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.vpj-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.vpj-status.pending { background: #fffbeb; color: #b45309; }
+.vpj-status.active { background: #ecfdf5; color: #047857; }
+.vpj-status.cancelled { background: #f3f4f6; color: #6b7280; }
+
+.vpj-row-actions { display: flex; justify-content: flex-end; gap: 4px; }
+.vpj-row-actions .btn { white-space: nowrap; }
+.vpj-sync.is-busy svg { animation: vpjSpin 0.9s linear infinite; }
+@keyframes vpjSpin { to { transform: rotate(360deg); } }
+
+.vpj-foot {
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted, #6b7280);
+}
+
+/* Modal */
+.vpj-card { max-width: 560px; }
+.vpj-card textarea { font-family: inherit; }
+.vpj-client { margin-bottom: 14px; font-size: 13.5px; line-height: 1.5; color: var(--muted, #6b7280); }
+.vpj-client strong { color: var(--ink, #1a1a1a); }
+.vpj-steps {
+  margin: 0 0 16px;
+  padding: 12px 14px 12px 32px;
+  border-radius: 14px;
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #374151;
+}
+.vpj-steps li { margin: 2px 0; }
+.vpj-linked {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  font-size: 13.5px;
+}
+.vpj-linked small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #047857; }
+.vpj-linked a { color: #0891b2; font-weight: 600; word-break: break-all; }
+.vpj-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.vpa-page ~ .admin-modal-overlay [hidden],
+.admin-modal-overlay [hidden] { display: none !important; }

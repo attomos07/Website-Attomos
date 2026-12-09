@@ -17,7 +17,7 @@
 
 <div class="mobile-overlay" id="mobileOverlay"></div>
 
-<nav class="sidebar-container sb" id="sidebar" aria-label="Navegación del administrador">
+<nav class="sidebar-container sb" id="sidebar" data-admin="1" aria-label="Navegación del administrador">
     <div class="sb-top">
         <a href="/admin/database-admin" class="sb-brand">
             <img src="/static/images/attomos-favicon.png" alt="">
@@ -75,6 +75,11 @@
         <a href="/admin/plans" class="sb-item" data-page="plans">
             <span class="sb-ic"><svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></span>
             <span class="sb-label">Planes</span>
+        </a>
+
+        <a href="/admin/projects" class="sb-item" data-page="projects">
+            <span class="sb-ic"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg></span>
+            <span class="sb-label">Proyectos</span>
         </a>
 
         <a href="/admin/blog" class="sb-item" data-page="blog">

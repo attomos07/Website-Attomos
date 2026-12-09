@@ -115,6 +115,7 @@
     const STAFF_ROLE_ITEMS = { recepcion: REC_ITEMS, optometria: OPT_ITEMS, laboratorio: ['labMenuItem'], inventario: INV_ITEMS };
     const isShown = (el) => el.style.display !== 'none' && !el.classList.contains('sb-staff-off');
     function applyStaff(staff) {
+        if (sidebar.dataset.admin === '1') return; // sidebar del admin: no aplica
         const items = scroll.querySelectorAll('.sb-item');
         if (!staff) {
             sidebar.classList.remove('sb-staff');
@@ -125,6 +126,22 @@
             sidebar.classList.add('sb-staff');
             items.forEach((el) => el.classList.toggle('sb-staff-off', !allow.has(el.id)));
         }
+        updateGroups();
+        setActivePage();
+        retarget(true);
+    }
+
+    // White label: el cliente que solo paga el software (plan "v-…") ve solo
+    // "Mi sistema". Usa la misma clase que las cuentas del equipo, que oculta
+    // con !important sin tocar style.display.
+    function applySoftwareOnly(plan) {
+        const item = document.getElementById('miSistemaMenuItem');
+        if (!item) return; // el sidebar del admin no tiene este elemento
+        const on = typeof plan === 'string' && plan.startsWith('v-');
+        if (item) item.style.display = on ? '' : 'none';
+        sidebar.classList.toggle('sb-software-only', on);
+        if (!on) return;
+        scroll.querySelectorAll('.sb-item').forEach((el) => el.classList.toggle('sb-staff-off', el.id !== 'miSistemaMenuItem'));
         updateGroups();
         setActivePage();
         retarget(true);
@@ -237,6 +254,9 @@
 
     // ── Plan y visibilidad de items ──────────────────────────────────
     async function checkUserPlan() {
+        // El admin usa este mismo sidebar (templates/admin/admin-panel-shell.html):
+        // su menú no depende de la cuenta de cliente que esté abierta.
+        if (sidebar.dataset.admin === '1') return;
         try {
             const response = await fetch('/api/me', { credentials: 'include' });
             if (!response.ok) return;
@@ -245,6 +265,7 @@
             const plan        = data.subscription?.plan || 'gratuito';
             const userBizType = (data.user?.businessType || '').toLowerCase();
             applyStaff(data.user?.staff || null);
+            applySoftwareOnly(data.user?.currentPlan);
 
             const portfolioItem  = document.getElementById('portfolioMenuItem');
             const myBusinessItem = document.getElementById('myBusinessMenuItem');
@@ -854,6 +875,7 @@
     try {
         const cached = JSON.parse(localStorage.getItem('userData') || 'null');
         if (cached && cached.staff) applyStaff(cached.staff);
+        if (cached && cached.currentPlan) applySoftwareOnly(cached.currentPlan);
     } catch (_) {}
     setActivePage();
     applyUiTexts();

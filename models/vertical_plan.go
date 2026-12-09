@@ -205,6 +205,31 @@ func (p VerticalPlan) CalcWithRailway(railwayUSD float64) VerticalPlanCalc {
 	return c
 }
 
+// UsageExtras — lo que se suma a la factura del mes según el consumo real.
+type UsageExtras struct {
+	IncludedUSD float64 // Railway que ya viene en el precio del plan
+	ExcessUSD   float64 // lo que pasó de lo incluido
+	ExcessMXN   float64 // excedente con margen y tipo de cambio
+	StorageMXN  float64 // GB guardados × precio al cliente
+	TotalMXN    float64
+}
+
+// UsageExtras calcula el cobro extra de un mes: el hosting que pasó de lo
+// incluido en el plan (RailwayUSD), con el mismo margen del plan, y el
+// almacenamiento por GB. Los montos se redondean a centavos.
+func (p VerticalPlan) UsageExtras(railwayUSD, bucketGB float64) UsageExtras {
+	e := UsageExtras{IncludedUSD: p.RailwayUSD}
+	if railwayUSD > p.RailwayUSD {
+		e.ExcessUSD = railwayUSD - p.RailwayUSD
+	}
+	e.ExcessMXN = roundCents(e.ExcessUSD * p.ExchangeRate * (1 + p.MarginPct/100))
+	e.StorageMXN = roundCents(bucketGB * p.StoragePriceUSDPerGB * p.ExchangeRate)
+	e.TotalMXN = e.ExcessMXN + e.StorageMXN
+	return e
+}
+
+func roundCents(v float64) float64 { return math.Round(v*100) / 100 }
+
 // RoundUpTo9 sube el precio al siguiente número que termina en 9
 // (480.42 → 489, 489 → 489, 490 → 499).
 func RoundUpTo9(x float64) float64 {

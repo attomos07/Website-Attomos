@@ -572,6 +572,8 @@ function getPlanName(planId) {
         'electron': 'Electron',
         'pending': 'Payment Pending'
     };
+    // Planes por giro (white label, solo software): "v-optica" → "Software"
+    if (typeof planId === 'string' && planId.startsWith('v-')) return 'Software';
     return planNames[planId] || 'Free Plan';
 }
 

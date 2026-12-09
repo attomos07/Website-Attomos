@@ -1,0 +1,103 @@
+{{/* Mi sistema (white label: clientes que solo pagan el software).
+     Su sistema en línea (dominio temporal de Railway o el suyo), su plan,
+     lo que lleva de consumo este mes y la opción de agregar un agente.
+     El sidebar le muestra solo este elemento (sidebar.js → applySoftwareOnly).
+     JS: static/js/client/mi-sistema.js · API: handlers/client_projects.go */}}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi sistema — Attomos</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/images/attomos-favicon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/images/attomos-favicon.png">
+    <link rel="stylesheet" href="/static/css/client/sidebar.css">
+    <link rel="stylesheet" href="/static/css/client/inventory.css?v=9">
+    <link rel="stylesheet" href="/static/css/client/ios27-panel.css?v=5">
+    <link rel="stylesheet" href="/static/css/client/attomos-skin.css?v=1">
+    <link rel="stylesheet" href="/static/css/client/mi-sistema.css?v=1">
+</head>
+<body class="inv-body ms-body">
+    <div class="decorative-rings">
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+        <div class="ring ring-3"></div>
+        <div class="ring ring-4"></div>
+    </div>
+
+<div class="app-container">
+  {{template "sidebar.html" .}}
+
+  <div class="main-content">
+  {{template "userbar.html" .}}
+
+  <div class="content-wrapper">
+  <main class="inv-page ms-page" id="msPage">
+
+    <div class="admin-header">
+      <div>
+        <h1><svg class="header-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Mi sistema</span></h1>
+        <p id="msSubtitle">Tu sistema en línea, tu plan y lo que llevas de consumo este mes.</p>
+      </div>
+    </div>
+
+    <!-- Estado del sistema -->
+    <section class="admin-panel ms-hero" id="msHero" aria-live="polite">
+      <div class="ms-skeleton"></div>
+    </section>
+
+    <!-- Indicadores -->
+    <div class="inv-stats ms-stats" id="msStats" hidden>
+      <div class="inv-stat"><span class="stat-icon cyan" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><small id="statPlanName">Tu plan</small><strong id="statPlan">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon purple" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><small>Próximo cobro</small><strong id="statNext">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span><small>Hosting este mes</small><strong id="statHosting">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span><small id="statStorageLbl">Almacenamiento</small><strong id="statStorage">—</strong></div>
+    </div>
+
+    <div class="ms-grid" id="msGrid" hidden>
+
+      <!-- Cómo se cobra + historial -->
+      <section class="admin-panel ms-panel">
+        <div class="ms-panel-head">
+          <h2>Tu cobro mensual</h2>
+          <p>Un solo cargo a tu tarjeta</p>
+        </div>
+        <div class="ms-panel-body">
+          <ul class="ms-billing" id="msBilling"></ul>
+        </div>
+        <div class="ms-table-wrap" id="msChargesWrap" hidden>
+          <table class="ms-table">
+            <thead><tr><th>Mes</th><th class="num">Hosting extra</th><th class="num">Almacenamiento</th><th class="num">Total extra</th></tr></thead>
+            <tbody id="msCharges"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Agente de WhatsApp -->
+      <section class="admin-panel ms-panel ms-agent">
+        <span class="ms-agent-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+        <h2>Agrega un agente de WhatsApp a tu sistema</h2>
+        <p>Contesta a tus clientes a cualquier hora y trabaja con tu sistema: agenda citas en tu agenda, consulta tu inventario y manda ligas de pago.</p>
+        <ul class="ms-agent-list">
+          <li>Responde precios, horarios y disponibilidad</li>
+          <li>Agenda citas directo en tu sistema</li>
+          <li>Cobra con liga de pago por WhatsApp</li>
+        </ul>
+        <a class="btn solid" id="msAgentBtn" href="https://wa.me/526623710899" target="_blank" rel="noopener">Quiero agregar un agente</a>
+        <a class="ms-link" id="msSupportBtn" href="https://wa.me/526623710899" target="_blank" rel="noopener">¿Dudas o ayuda con tu sistema? Escríbenos</a>
+      </section>
+    </div>
+
+  </main>
+  </div>
+  </div>
+</div>
+
+<div class="ms-toast" id="msToast" role="status" aria-live="polite"></div>
+
+<script src="/static/js/translations.js"></script>
+<script src="/static/js/client/sidebar.js"></script>
+<script src="/static/js/client/mi-sistema.js?v=1"></script>
+<script src="/static/js/client/ios27-panel.js?v=4"></script>
+</body>
+</html>

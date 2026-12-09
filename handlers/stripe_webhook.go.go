@@ -65,6 +65,18 @@ func StripeWebhookHandler(c *gin.Context) {
 		}
 		handleInvoicePaymentSucceeded(&invoice)
 
+	// ── Factura de renovación en borrador: se le agrega el consumo ───────
+	// (white label: hosting arriba de lo incluido + almacenamiento).
+	// Se procesa aparte para responder rápido a Stripe; la factura sigue en
+	// borrador ~1 hora, tiempo de sobra para consultar Railway.
+	case "invoice.created":
+		var invoice stripe_lib.Invoice
+		if err := json.Unmarshal(event.Data.Raw, &invoice); err != nil {
+			log.Printf("❌ [WEBHOOK] Error parseando invoice.created: %v", err)
+			break
+		}
+		go handleInvoiceCreatedUsage(&invoice)
+
 	// ── Pago fallido ──────────────────────────────────────────────────────
 	case "invoice.payment_failed":
 		var invoice stripe_lib.Invoice
@@ -232,6 +244,9 @@ func handleSubscriptionDeleted(stripeSub *stripe_lib.Subscription) {
 	sub.Status = "canceled"
 	sub.CanceledAt = &now
 	config.DB.Save(&sub)
+	if IsVerticalPlanID(sub.Plan) {
+		markClientProjectCancelled(sub.UserID) // white label: su proyecto queda marcado
+	}
 	log.Printf("✅ [WEBHOOK] Suscripción %d cancelada", sub.ID)
 }
 
@@ -284,6 +299,11 @@ func activateSubscriptionFromPaymentIntent(piID string, userID uint, plan, billi
 
 	log.Printf("✅ [CONFIRM] Suscripción %d activada → Plan: %s | Expira: %s",
 		sub.ID, plan, periodEnd.Format("2006-01-02"))
+
+	// White label: queda pendiente vincular su proyecto de Railway (/admin/projects).
+	if IsVerticalPlanID(plan) {
+		EnsureClientProject(userID, plan)
+	}
 
 	// ── Registrar pago (evitar duplicados) ───────────────────────────────────
 	// FIX: si el webhook ya creó el pago, lo retornamos igual para que

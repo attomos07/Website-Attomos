@@ -1,0 +1,208 @@
+{{define "admin-projects"}}
+{{/* Proyectos del white label (sidebar admin → Proyectos).
+     Un proyecto de Railway por cliente: aquí se vincula después de crearlo
+     a mano en Railway, para saber su consumo y cobrarle el excedente.
+     JS: static/js/admin/admin-projects.js · API: handlers/client_projects.go */}}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proyectos — Attomos Admin</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/images/attomos-favicon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/images/attomos-favicon.png">
+    <link rel="stylesheet" href="/static/css/client/sidebar.css">
+    <link rel="stylesheet" href="/static/css/client/inventory.css?v=9">
+    <link rel="stylesheet" href="/static/css/client/ios27-panel.css?v=5">
+    <link rel="stylesheet" href="/static/css/client/attomos-skin.css?v=1">
+    <link rel="stylesheet" href="/static/css/admin/admin-plans.css?v=2">
+    <link rel="stylesheet" href="/static/css/admin/admin-projects.css?v=1">
+</head>
+<body class="inv-body vpa-body">
+    <div class="decorative-rings">
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+        <div class="ring ring-3"></div>
+        <div class="ring ring-4"></div>
+    </div>
+
+<div class="app-container">
+  {{template "admin/panel-sidebar.html" .}}
+
+  <div class="main-content">
+  {{template "admin/panel-userbar.html" .}}
+
+  <div class="content-wrapper">
+  <main class="inv-page vpa-page" id="vpaPage">
+
+    <div class="admin-header">
+      <div>
+        <h1><svg class="header-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Proyectos</span></h1>
+        <p>Un proyecto de Railway por cliente del white label. Créalo en Railway y vincúlalo aquí: con eso el sistema sabe cuánto consume y le cobra el excedente en su siguiente factura.</p>
+      </div>
+      <button type="button" class="btn small" id="addClientBtn">+ Agregar cliente</button>
+    </div>
+
+    <div class="vpj-alert" id="tokenAlert" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <div>
+        <strong>Falta conectar Railway</strong>
+        <span>Agrega la variable <code>RAILWAY_API_TOKEN</code> en el servicio de Attomos con un token de tu cuenta o de tu workspace (Railway → Account Settings → Tokens). Sin él no se puede vincular ni leer el consumo.</span>
+      </div>
+    </div>
+
+    <!-- Indicadores -->
+    <div class="inv-stats vpa-stats">
+      <div class="inv-stat"><span class="stat-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span><small>Por instalar</small><strong id="statPending">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon green" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span><small>Activos</small><strong id="statActive">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon cyan" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span><small>Railway este mes</small><strong id="statRailway">—</strong></div>
+      <div class="inv-stat"><span class="stat-icon purple" aria-hidden="true"><svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span><small>Extra a cobrar (estimado)</small><strong id="statExtra">—</strong></div>
+    </div>
+
+    <div class="inv-chips vpa-tabs" id="statusChips" role="tablist" aria-label="Filtrar por estado">
+      <button type="button" class="is-on" data-status="">Todos</button>
+      <button type="button" data-status="pending">Por instalar</button>
+      <button type="button" data-status="active">Activos</button>
+      <button type="button" data-status="cancelled">Cancelados</button>
+    </div>
+
+    <section class="admin-panel vpa-panel">
+      <div class="vpa-table-wrap">
+        <table class="vpa-table vpj-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Estado</th>
+              <th>Proyecto de Railway</th>
+              <th>Dominio</th>
+              <th class="num">Railway este mes</th>
+              <th class="num">Extra estimado</th>
+              <th class="num"></th>
+            </tr>
+          </thead>
+          <tbody id="projectsBody"></tbody>
+        </table>
+      </div>
+      <div class="vpa-empty" id="emptyState" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <p id="emptyText">Todavía no hay clientes del white label. Aparecen aquí solos cuando pagan un plan por giro.</p>
+      </div>
+    </section>
+
+    <p class="vpj-foot">El consumo se lee de Railway con las mismas tarifas que usa Railway para cobrarte. El extra se agrega a la factura del cliente cuando Stripe genera su renovación; el almacenamiento se cobra siempre, por GB.</p>
+
+  </main>
+  </div>
+  </div>
+</div>
+
+<!-- Vincular / editar proyecto -->
+<div class="admin-modal-overlay" id="projectModal">
+  <div class="admin-modal-card vpj-card" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+    <div class="admin-modal-head">
+      <h3 id="projectModalTitle">Proyecto del cliente</h3>
+      <button type="button" class="admin-modal-close" data-close-modal aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="admin-modal-body">
+      <p class="vpj-client" id="modalClient"></p>
+
+      <ol class="vpj-steps" id="linkSteps">
+        <li>Crea el proyecto en Railway desde el repo <b>Optics-WhiteLabel</b> (con su base de datos y su bucket) y genera su dominio.</li>
+        <li>Abre el proyecto en Railway y copia la liga del navegador.</li>
+        <li>Pégala aquí: se traen solos el nombre, el dominio y el bucket.</li>
+      </ol>
+
+      <div class="staff-form">
+        <label class="staff-field">
+          <span>Liga o ID del proyecto en Railway</span>
+          <input type="text" id="fProject" placeholder="https://railway.com/project/…" spellcheck="false" autocapitalize="none">
+        </label>
+        <button type="button" class="btn solid small" id="linkBtn">Vincular proyecto</button>
+
+        <div class="vpj-linked" id="linkedInfo" hidden>
+          <div><small>Proyecto</small><a id="linkedName" target="_blank" rel="noopener"></a></div>
+          <div><small>Dominio temporal</small><a id="linkedDomain" target="_blank" rel="noopener"></a></div>
+          <div><small>Bucket</small><span id="linkedBucket"></span></div>
+        </div>
+
+        <label class="staff-field">
+          <span>Dominio propio del cliente</span>
+          <input type="text" id="fCustomDomain" placeholder="opticaclara.com" spellcheck="false" autocapitalize="none">
+          <em class="vpa-hint">Opcional. Si lo conectas en Railway, se trae solo al vincular.</em>
+        </label>
+        <label class="staff-field">
+          <span>Estado</span>
+          <select id="fStatus">
+            <option value="pending">Por instalar</option>
+            <option value="active">Activo</option>
+            <option value="cancelled">Cancelado</option>
+          </select>
+        </label>
+        <label class="staff-field">
+          <span>Notas</span>
+          <textarea id="fNotes" rows="3" placeholder="Solo las ves tú"></textarea>
+        </label>
+        <div class="staff-form-actions vpj-actions">
+          <button type="button" class="btn small" data-close-modal>Cancelar</button>
+          <button type="button" class="btn solid small" id="saveProjectBtn">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cobros de consumo de un cliente -->
+<div class="admin-modal-overlay" id="chargesModal">
+  <div class="admin-modal-card vpj-card" role="dialog" aria-modal="true" aria-labelledby="chargesTitle">
+    <div class="admin-modal-head">
+      <h3 id="chargesTitle">Cobros de consumo</h3>
+      <button type="button" class="admin-modal-close" data-close-modal aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="admin-modal-body">
+      <div class="vpa-table-wrap">
+        <table class="vpa-table">
+          <thead><tr><th>Periodo</th><th class="num">Railway</th><th class="num">Hosting extra</th><th class="num">Almacenamiento</th><th class="num">Total</th></tr></thead>
+          <tbody id="chargesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Agregar cliente que ya pagaba -->
+<div class="admin-modal-overlay" id="addModal">
+  <div class="admin-modal-card vpj-card" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+    <div class="admin-modal-head">
+      <h3 id="addTitle">Agregar cliente</h3>
+      <button type="button" class="admin-modal-close" data-close-modal aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="admin-modal-body">
+      <p class="vpj-client">Los clientes que pagan un plan por giro aparecen solos. Usa esto solo para alguien que ya pagaba antes.</p>
+      <div class="staff-form">
+        <label class="staff-field">
+          <span>Correo del cliente</span>
+          <input type="email" id="fEmail" placeholder="cliente@correo.com" autocapitalize="none" spellcheck="false">
+        </label>
+        <div class="staff-form-actions vpj-actions">
+          <button type="button" class="btn small" data-close-modal>Cancelar</button>
+          <button type="button" class="btn solid small" id="addSaveBtn">Agregar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="vpa-toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/static/js/client/sidebar.js"></script>
+<script src="/static/js/admin/admin-projects.js?v=1"></script>
+<script src="/static/js/client/ios27-panel.js?v=4"></script>
+</body>
+</html>
+{{end}}

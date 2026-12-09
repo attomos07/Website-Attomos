@@ -80,6 +80,8 @@ func main() {
 		&models.FoundationFile{},         // ← Foundation: foto de perfil en el Drive de la rescatista
 		&models.TelegramConnect{},        // ← "Conectar Telegram" (bots creados por el bot administrador)
 		&models.VerticalPlan{},           // ← Planes por giro del index (precio y costos desde /admin/plans)
+		&models.ClientProject{},          // ← White label: proyecto de Railway de cada cliente (/admin/projects)
+		&models.ProjectUsageCharge{},     // ← White label: consumo cobrado en cada factura
 	); err != nil {
 		log.Fatal("❌ Error en migración:", err)
 	}
@@ -273,6 +275,7 @@ func main() {
 	{
 		// Usuario
 		protected.GET("/me", handlers.GetCurrentUser)
+		protected.GET("/mi-sistema", handlers.GetMiSistema) // white label: sistema, dominio y consumo
 		// Tiempo real del panel (Recepción, Optometría, Laboratorio, Inventario)
 		protected.GET("/live", handlers.LiveStream)
 		// Usuarios del equipo (solo el dueño)
@@ -654,8 +657,18 @@ func main() {
 	router.GET("/select-plan", middleware.AuthRequired(), handlers.GetSelectPlanPage)
 
 	router.GET("/dashboard", middleware.AuthRequired(), func(c *gin.Context) {
+		// Clientes que solo pagan el software (white label): su panel es "Mi sistema".
+		if u, ok := c.Get("user"); ok {
+			if user, ok := u.(*models.User); ok && handlers.IsSoftwareOnlyUser(user.ID) {
+				c.Redirect(302, "/mi-sistema")
+				return
+			}
+		}
 		c.HTML(200, "dashboard.html", nil)
 	})
+
+	// White label: el sistema del cliente, su dominio y su consumo
+	router.GET("/mi-sistema", middleware.AuthRequired(), handlers.MiSistemaPage)
 
 	router.GET("/my-agents", middleware.AuthRequired(), func(c *gin.Context) {
 		c.HTML(200, "my-agents.html", nil)
@@ -903,6 +916,14 @@ func main() {
 		adminGroup.POST("/api/vertical-plans", handlers.AdminSaveVerticalPlan)
 		adminGroup.PUT("/api/vertical-plans/:id", handlers.AdminSaveVerticalPlan)
 		adminGroup.DELETE("/api/vertical-plans/:id", handlers.AdminDeleteVerticalPlan)
+		// White label: proyecto de Railway de cada cliente y su consumo
+		adminGroup.GET("/projects", handlers.AdminProjectsPage)
+		adminGroup.GET("/api/client-projects", handlers.AdminListClientProjects)
+		adminGroup.POST("/api/client-projects", handlers.AdminCreateClientProject)
+		adminGroup.PUT("/api/client-projects/:id", handlers.AdminUpdateClientProject)
+		adminGroup.POST("/api/client-projects/:id/link", handlers.AdminLinkClientProject)
+		adminGroup.POST("/api/client-projects/:id/sync", handlers.AdminSyncClientProject)
+		adminGroup.GET("/api/client-projects/:id/charges", handlers.AdminClientProjectCharges)
 		// Blog
 		adminGroup.GET("/blog", handlers.AdminBlogPage)
 		adminGroup.GET("/blog/nuevo", handlers.AdminBlogForm)
