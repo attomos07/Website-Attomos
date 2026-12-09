@@ -25,7 +25,7 @@
         fSort: 'sortOrder', fSoftware: 'softwareMxn', fPrice: 'priceMxn',
         fRailway: 'railwayUsd', fRate: 'exchangeRate', fBucketGB: 'bucketGb', fBucketPrice: 'bucketUsdPerGb',
         fStoragePrice: 'storagePriceUsdPerGb',
-        fOther: 'otherCostsMxn', fMargin: 'marginPct', fFee: 'feeMxn',
+        fMargin: 'marginPct', fFee: 'feeMxn',
         fStripePct: 'stripePct', fStripeFixed: 'stripeFixedMxn', fIva: 'stripeIvaPct',
     };
     const BOOL_FIELDS = { fActive: 'active', fRound: 'roundTo9' };
@@ -68,7 +68,7 @@
         c.bucketCostMxn = p.bucketGb * p.bucketUsdPerGb * tc;
         c.chargeMxn = c.priceMxn + c.storageChargeMxn;
         c.stripeMxn = c.chargeMxn > 0 ? (c.chargeMxn * p.stripePct / 100 + p.stripeFixedMxn) * (1 + p.stripeIvaPct / 100) : 0;
-        c.totalCostMxn = c.railwayMxn + c.bucketCostMxn + c.stripeMxn + p.otherCostsMxn;
+        c.totalCostMxn = c.railwayMxn + c.bucketCostMxn + c.stripeMxn;
         c.netMxn = c.chargeMxn - c.totalCostMxn;
         c.netPct = c.chargeMxn > 0 ? c.netMxn / c.chargeMxn * 100 : 0;
         return c;
@@ -340,6 +340,7 @@
             current[key] = Number.isFinite(v) ? v : 0;
         }
         current.sortOrder = Math.round(current.sortOrder);
+        current.otherCostsMxn = 0; // "Otros costos" ya no se usa
         for (const [id, key] of Object.entries(BOOL_FIELDS)) current[key] = $(id).checked;
         current.description = descriptionHTML();
         current.features = serializeFeatures();
@@ -363,7 +364,8 @@
         const tc = p.exchangeRate || 0;
         const perGbMxn = p.storagePriceUsdPerGb * tc;
         const perGbGain = (p.storagePriceUsdPerGb - p.bucketUsdPerGb) * tc;
-        $('storageHint').textContent = `Se cobra aparte, por GB usado: $${perGbMxn.toFixed(2)} MXN por GB (ganas $${perGbGain.toFixed(2)} por GB).`;
+        $('storageHint').textContent = `$${perGbMxn.toFixed(2)} MXN por GB al mes; te quedan $${perGbGain.toFixed(2)} por GB.`;
+        $('marginHint').textContent = `Sobre el hosting: +${fmt(c.railwayMarginMxn)} al mes.`;
 
         // Indicadores
         $('statPrice').textContent = fmt(c.chargeMxn);
@@ -373,28 +375,33 @@
         $('statPct').textContent = fmtPct(c.netPct);
         $('statPct').classList.toggle('is-neg', c.netPct < 0);
 
-        // Desglose
+        // Desglose: lo que paga el cliente, tus costos y lo que te queda
         const rows = [];
+        const group = (label) => rows.push(`<tr class="group"><td colspan="2">${esc(label)}</td></tr>`);
         const row = (label, sub, value, cls = '') =>
             rows.push(`<tr class="${cls}"><td>${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</td><td class="num">${value}</td></tr>`);
 
-        if (manual) {
-            row('Precio manual', 'precio del plan en el index', fmt(c.priceMxn));
-        } else {
-            row('Software Attomos', 'tu suscripción', fmt(p.softwareMxn));
-            row('Railway', `$${fmtNum(p.railwayUsd)} USD × $${fmtNum(p.exchangeRate)}`, fmt(c.railwayMxn));
-            row(`Margen ${fmtNum(p.marginPct, 1)}%`, 'sobre Railway', fmt(c.railwayMarginMxn));
-            row('Fee fijo', 'cubre Stripe y tu tiempo', fmt(p.feeMxn));
-            if (p.roundTo9 && c.autoPriceMxn !== c.rawAutoMxn) row('Redondeo a 9', '', `+${fmt(c.autoPriceMxn - c.rawAutoMxn)}`);
-            row('Precio del plan', 'el que se ve en el index', fmt(c.priceMxn), 'total');
+        // Cómo se arma el precio, en una línea
+        let priceSub = 'precio manual';
+        if (!manual) {
+            const parts = [`software ${fmtPrice(p.softwareMxn)}`, `Railway ${fmtPrice(c.railwayMxn)}`];
+            if (c.railwayMarginMxn) parts.push(`margen ${fmtPrice(c.railwayMarginMxn)}`);
+            if (p.feeMxn) parts.push(`fee ${fmtPrice(p.feeMxn)}`);
+            if (p.roundTo9 && c.autoPriceMxn !== c.rawAutoMxn) parts.push(`redondeo ${fmtPrice(c.autoPriceMxn - c.rawAutoMxn)}`);
+            priceSub = parts.join(' + ');
         }
-        row('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.storagePriceUsdPerGb, 3)} USD × $${fmtNum(p.exchangeRate)}`, `+${fmt(c.storageChargeMxn)}`);
-        row('Cliente paga', 'un solo cargo en Stripe', fmt(c.chargeMxn), 'total charge');
-        row('Comisión de Stripe', `${fmtNum(p.stripePct)}% + $${fmtNum(p.stripeFixedMxn)} + IVA ${fmtNum(p.stripeIvaPct, 1)}%`, `−${fmt(c.stripeMxn)}`, 'minus');
-        row('Pagas a Railway (hosting)', 'en USD con tu tarjeta', `−${fmt(c.railwayMxn)}`, 'minus');
-        row('Pagas a Railway (bucket)', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.bucketUsdPerGb, 3)} USD`, `−${fmt(c.bucketCostMxn)}`, 'minus');
-        if (p.otherCostsMxn > 0) row('Otros costos', '', `−${fmt(p.otherCostsMxn)}`, 'minus');
-        row('Te queda', `${fmtPct(c.netPct)} del cobro`, fmt(c.netMxn), `total net ${c.netMxn < 0 ? 'neg' : ''}`);
+
+        group('El cliente paga');
+        row('Plan', priceSub, fmt(c.priceMxn));
+        row('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB del bucket`, fmt(c.storageChargeMxn));
+        row('Total', 'un solo cargo en Stripe', fmt(c.chargeMxn), 'total charge');
+
+        group('Tus costos');
+        row('Stripe', 'comisión, cargo fijo e IVA', `−${fmt(c.stripeMxn)}`, 'minus');
+        row('Railway hosting', `$${fmtNum(p.railwayUsd)} USD`, `−${fmt(c.railwayMxn)}`, 'minus');
+        row('Railway bucket', `${fmtNum(p.bucketGb, 2)} GB`, `−${fmt(c.bucketCostMxn)}`, 'minus');
+
+        row('Te queda', `${fmtPct(c.netPct)} de lo que paga el cliente`, fmt(c.netMxn), `total net ${c.netMxn < 0 ? 'neg' : ''}`);
         $('breakdownBody').innerHTML = rows.join('');
 
         // Escenarios
@@ -407,7 +414,7 @@
                 <td>$${fmtNum(usd)} USD${isCurrent ? '<span class="vpa-pill">actual</span>' : ''}</td>
                 <td class="num">${fmt(s.railwayMxn)}</td>
                 <td class="num">${fmt(s.chargeMxn)}</td>
-                <td class="num">${fmt(s.stripeMxn + s.bucketCostMxn + p.otherCostsMxn)}<span class="sub">Stripe, bucket y otros</span></td>
+                <td class="num">${fmt(s.stripeMxn + s.bucketCostMxn)}</td>
                 <td class="num ${cls}">${fmt(s.netMxn)}</td>
                 <td class="num ${cls}">${fmtPct(s.netPct)}</td>
             </tr>`;

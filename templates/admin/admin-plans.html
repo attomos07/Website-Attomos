@@ -66,6 +66,119 @@
 
           <section class="admin-panel vpa-panel">
             <div class="vpa-panel-head">
+              <h2>Precio</h2>
+              <p>MXN al mes</p>
+            </div>
+            <div class="vpa-panel-body">
+              <div class="inv-chips vpa-mode" id="modeSeg">
+                <button type="button" data-mode="auto">Automático</button>
+                <button type="button" data-mode="manual">Manual</button>
+              </div>
+              <div class="vpa-grid">
+                <label class="staff-field">
+                  <span>Software Attomos</span>
+                  <span class="vpa-affix"><b>$</b><input type="number" id="fSoftware" min="0" step="0.01"></span>
+                  <em class="vpa-hint">Tu suscripción, sin hosting.</em>
+                </label>
+                <label class="staff-field" id="manualField">
+                  <span>Precio manual</span>
+                  <span class="vpa-affix"><b>$</b><input type="number" id="fPrice" min="0" step="0.01"></span>
+                  <em class="vpa-hint">El cliente paga esto sin importar el consumo.</em>
+                </label>
+                <div class="staff-field" id="roundField">
+                  <span>&nbsp;</span>
+                  <label class="vpa-switch-row">
+                    <span>Redondear a 9 <em>480 → 489</em></span>
+                    <span class="vpa-switch"><input type="checkbox" id="fRound"><i></i></span>
+                  </label>
+                </div>
+              </div>
+              <div class="vpa-price-result">
+                <span id="priceResultLbl">Precio en el index<small>software + Railway con margen y fee</small></span>
+                <strong id="priceResult">—</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="admin-panel vpa-panel">
+            <div class="vpa-panel-head">
+              <h2>Costos</h2>
+              <p>Lo que pagas tú</p>
+            </div>
+            <div class="vpa-panel-body">
+              <h3 class="vpa-subtitle">Stripe <small>por cada cobro al cliente</small></h3>
+              <div class="vpa-grid is-three">
+                <label class="staff-field">
+                  <span>Comisión por cobro</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fStripePct" min="0" step="0.01"><b>%</b></span>
+                  <em class="vpa-hint">Del total cobrado.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Cargo fijo por cobro</span>
+                  <span class="vpa-affix"><b>$</b><input type="number" id="fStripeFixed" min="0" step="0.01"></span>
+                  <em class="vpa-hint">MXN en cada pago.</em>
+                </label>
+                <label class="staff-field">
+                  <span>IVA de la comisión</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fIva" min="0" step="0.1"><b>%</b></span>
+                  <em class="vpa-hint">Sobre la comisión y el cargo fijo.</em>
+                </label>
+              </div>
+
+              <h3 class="vpa-subtitle">Railway <small>en USD con tu tarjeta</small></h3>
+              <div class="vpa-grid">
+                <label class="staff-field">
+                  <span>Hosting al mes</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fRailway" min="0" step="0.01"><b>USD</b></span>
+                  <em class="vpa-hint">Consumo del proyecto del cliente.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Tipo de cambio</span>
+                  <span class="vpa-affix"><b>$</b><input type="number" id="fRate" min="0" step="0.01"></span>
+                  <em class="vpa-hint">MXN por 1 USD.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Bucket</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fBucketGB" min="0" step="0.1"><b>GB</b></span>
+                  <em class="vpa-hint">Fotos y archivos del cliente.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Te cobra Railway por GB</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fBucketPrice" min="0" step="0.001"><b>USD/GB</b></span>
+                  <em class="vpa-hint">Al mes, por GB del bucket.</em>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section class="admin-panel vpa-panel">
+            <div class="vpa-panel-head">
+              <h2>Tu parte</h2>
+              <p>Lo que sumas sobre tus costos</p>
+            </div>
+            <div class="vpa-panel-body">
+              <div class="vpa-grid">
+                <label class="staff-field vpa-full">
+                  <span>Le cobras al cliente por GB de bucket</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fStoragePrice" min="0" step="0.001"><b>USD/GB</b></span>
+                  <em class="vpa-hint" id="storageHint">Se cobra aparte, por GB usado.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Margen sobre Railway</span>
+                  <span class="vpa-affix is-suffix"><input type="number" id="fMargin" min="0" step="0.1"><b>%</b></span>
+                  <em class="vpa-hint" id="marginHint">Sobre el hosting.</em>
+                </label>
+                <label class="staff-field">
+                  <span>Fee fijo</span>
+                  <span class="vpa-affix"><b>$</b><input type="number" id="fFee" min="0" step="0.01"></span>
+                  <em class="vpa-hint">MXN al mes, va en el precio.</em>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section class="admin-panel vpa-panel">
+            <div class="vpa-panel-head">
               <h2>Plan en el index</h2>
               <p>Lo que ve el cliente</p>
             </div>
@@ -144,111 +257,6 @@
               </div>
             </div>
           </section>
-
-          <section class="admin-panel vpa-panel">
-            <div class="vpa-panel-head">
-              <h2>Precio</h2>
-              <p>MXN al mes</p>
-            </div>
-            <div class="vpa-panel-body">
-              <div class="inv-chips vpa-mode" id="modeSeg">
-                <button type="button" data-mode="auto">Automático</button>
-                <button type="button" data-mode="manual">Manual</button>
-              </div>
-              <div class="vpa-grid">
-                <label class="staff-field">
-                  <span>Software Attomos</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fSoftware" min="0" step="0.01"></span>
-                  <em class="vpa-hint">Tu suscripción, sin hosting.</em>
-                </label>
-                <label class="staff-field" id="manualField">
-                  <span>Precio manual</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fPrice" min="0" step="0.01"></span>
-                  <em class="vpa-hint">El cliente paga esto sin importar el consumo.</em>
-                </label>
-                <div class="staff-field" id="roundField">
-                  <span>&nbsp;</span>
-                  <label class="vpa-switch-row">
-                    <span>Redondear a 9 <em>480 → 489</em></span>
-                    <span class="vpa-switch"><input type="checkbox" id="fRound"><i></i></span>
-                  </label>
-                </div>
-              </div>
-              <div class="vpa-price-result">
-                <span id="priceResultLbl">Precio en el index<small>software + Railway con margen y fee</small></span>
-                <strong id="priceResult">—</strong>
-              </div>
-            </div>
-          </section>
-
-          <section class="admin-panel vpa-panel">
-            <div class="vpa-panel-head">
-              <h2>Hosting y almacenamiento</h2>
-              <p>Lo que pagas tú y lo que cobras</p>
-            </div>
-            <div class="vpa-panel-body">
-              <div class="vpa-grid">
-                <label class="staff-field">
-                  <span>Railway (hosting)</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fRailway" min="0" step="0.01"><b>USD</b></span>
-                  <em class="vpa-hint">Consumo del proyecto del cliente al mes.</em>
-                </label>
-                <label class="staff-field">
-                  <span>Tipo de cambio</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fRate" min="0" step="0.01"></span>
-                  <em class="vpa-hint">MXN por 1 USD.</em>
-                </label>
-                <label class="staff-field">
-                  <span>Bucket</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fBucketGB" min="0" step="0.1"><b>GB</b></span>
-                </label>
-                <label class="staff-field">
-                  <span>Te cobra Railway</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fBucketPrice" min="0" step="0.001"><b>USD/GB</b></span>
-                </label>
-                <label class="staff-field vpa-full">
-                  <span>Le cobras al cliente</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fStoragePrice" min="0" step="0.001"><b>USD/GB</b></span>
-                  <em class="vpa-hint" id="storageHint">Se cobra aparte, por GB usado.</em>
-                </label>
-                <label class="staff-field vpa-full">
-                  <span>Otros costos</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fOther" min="0" step="0.01"></span>
-                  <em class="vpa-hint">MXN al mes: dominio, etc. No llevan margen.</em>
-                </label>
-              </div>
-            </div>
-          </section>
-
-          <section class="admin-panel vpa-panel">
-            <div class="vpa-panel-head">
-              <h2>Margen y comisiones</h2>
-            </div>
-            <div class="vpa-panel-body">
-              <div class="vpa-grid is-three">
-                <label class="staff-field">
-                  <span>Margen sobre Railway</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fMargin" min="0" step="0.1"><b>%</b></span>
-                </label>
-                <label class="staff-field">
-                  <span>Fee fijo</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fFee" min="0" step="0.01"></span>
-                </label>
-                <label class="staff-field">
-                  <span>Stripe</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fStripePct" min="0" step="0.01"><b>%</b></span>
-                </label>
-                <label class="staff-field">
-                  <span>Stripe fijo</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fStripeFixed" min="0" step="0.01"></span>
-                </label>
-                <label class="staff-field">
-                  <span>IVA de la comisión</span>
-                  <span class="vpa-affix is-suffix"><input type="number" id="fIva" min="0" step="0.1"><b>%</b></span>
-                </label>
-              </div>
-            </div>
-          </section>
         </div>
 
         <!-- Derecha: cálculos -->
@@ -278,7 +286,7 @@
                     <th>Railway</th>
                     <th class="num">Railway MXN</th>
                     <th class="num">Cliente paga</th>
-                    <th class="num">Otros costos</th>
+                    <th class="num">Stripe y bucket</th>
                     <th class="num">Te queda</th>
                     <th class="num">Margen</th>
                   </tr>

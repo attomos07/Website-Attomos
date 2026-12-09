@@ -197,7 +197,7 @@ func (p VerticalPlan) CalcWithRailway(railwayUSD float64) VerticalPlanCalc {
 	if c.ChargeMXN > 0 {
 		c.StripeMXN = (c.ChargeMXN*p.StripePct/100 + p.StripeFixedMXN) * (1 + p.StripeIVAPct/100)
 	}
-	c.TotalCostMXN = c.RailwayMXN + c.BucketCostMXN + c.StripeMXN + p.OtherCostsMXN
+	c.TotalCostMXN = c.RailwayMXN + c.BucketCostMXN + c.StripeMXN
 	c.NetMXN = c.ChargeMXN - c.TotalCostMXN
 	if c.ChargeMXN > 0 {
 		c.NetPct = c.NetMXN / c.ChargeMXN * 100

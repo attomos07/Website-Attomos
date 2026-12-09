@@ -260,7 +260,7 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	p.BucketGB = in.BucketGB
 	p.BucketUSDPerGB = in.BucketUSDPerGB
 	p.StoragePriceUSDPerGB = in.StoragePriceUSDPerGB
-	p.OtherCostsMXN = in.OtherCostsMXN
+	p.OtherCostsMXN = 0 // "Otros costos" ya no se usa
 	p.ExchangeRate = in.ExchangeRate
 	p.MarginPct = in.MarginPct
 	p.FeeMXN = in.FeeMXN
