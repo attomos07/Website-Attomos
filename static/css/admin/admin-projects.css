@@ -91,3 +91,11 @@
 .vpj-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .vpa-page ~ .admin-modal-overlay [hidden],
 .admin-modal-overlay [hidden] { display: none !important; }
+
+/* Cobro del software y agente */
+.vpj-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.vpj-tag { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.vpj-tag.ok { background: #ecfdf5; color: #047857; }
+.vpj-tag.warn { background: #fffbeb; color: #b45309; }
+.vpj-tag.off { background: #f3f4f6; color: #6b7280; }
+.vpj-tag.agent { background: #ecfeff; color: #0e7490; }

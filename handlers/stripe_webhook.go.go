@@ -114,9 +114,14 @@ func handleInvoicePaymentSucceeded(invoice *stripe_lib.Invoice) {
 	log.Printf("✅ [WEBHOOK] invoice.payment_succeeded | Customer: %s | Amount: $%.2f",
 		invoice.Customer.ID, float64(invoice.AmountPaid)/100)
 
-	// Buscar suscripción local por StripeCustomerID
-	var sub models.Subscription
-	if err := config.DB.Where("stripe_customer_id = ?", invoice.Customer.ID).First(&sub).Error; err != nil {
+	// ¿Es el cobro del software (plan por giro)? Va por separado del agente.
+	if handleSoftwareInvoicePaid(invoice) {
+		return
+	}
+
+	// Plan de agentes
+	sub, ok := agentSubForInvoice(invoice)
+	if !ok {
 		log.Printf("⚠️  [WEBHOOK] No se encontró suscripción para customer %s", invoice.Customer.ID)
 		return
 	}
@@ -185,8 +190,11 @@ func handleInvoicePaymentSucceeded(invoice *stripe_lib.Invoice) {
 func handleInvoicePaymentFailed(invoice *stripe_lib.Invoice) {
 	log.Printf("❌ [WEBHOOK] invoice.payment_failed | Customer: %s", invoice.Customer.ID)
 
-	var sub models.Subscription
-	if err := config.DB.Where("stripe_customer_id = ?", invoice.Customer.ID).First(&sub).Error; err != nil {
+	if handleSoftwareInvoiceFailed(invoice) {
+		return
+	}
+	sub, ok := agentSubForInvoice(invoice)
+	if !ok {
 		return
 	}
 
@@ -198,6 +206,10 @@ func handleInvoicePaymentFailed(invoice *stripe_lib.Invoice) {
 func handleSubscriptionUpdated(stripeSub *stripe_lib.Subscription) {
 	log.Printf("🔄 [WEBHOOK] customer.subscription.updated | Sub: %s | Status: %s",
 		stripeSub.ID, stripeSub.Status)
+
+	if handleSoftwareSubscriptionUpdated(stripeSub) {
+		return
+	}
 
 	var sub models.Subscription
 	if err := config.DB.Where("stripe_subscription_id = ?", stripeSub.ID).First(&sub).Error; err != nil {
@@ -235,6 +247,10 @@ func handleSubscriptionUpdated(stripeSub *stripe_lib.Subscription) {
 func handleSubscriptionDeleted(stripeSub *stripe_lib.Subscription) {
 	log.Printf("🗑️  [WEBHOOK] customer.subscription.deleted | Sub: %s", stripeSub.ID)
 
+	if handleSoftwareSubscriptionDeleted(stripeSub) {
+		return
+	}
+
 	var sub models.Subscription
 	if err := config.DB.Where("stripe_subscription_id = ?", stripeSub.ID).First(&sub).Error; err != nil {
 		return
@@ -244,10 +260,28 @@ func handleSubscriptionDeleted(stripeSub *stripe_lib.Subscription) {
 	sub.Status = "canceled"
 	sub.CanceledAt = &now
 	config.DB.Save(&sub)
-	if IsVerticalPlanID(sub.Plan) {
-		markClientProjectCancelled(sub.UserID) // white label: su proyecto queda marcado
-	}
 	log.Printf("✅ [WEBHOOK] Suscripción %d cancelada", sub.ID)
+}
+
+// agentSubForInvoice busca la suscripción del plan de agentes de una factura:
+// primero por el ID de la suscripción de Stripe y, si no, por el cliente
+// (facturas viejas). Nunca regresa la del software.
+func agentSubForInvoice(invoice *stripe_lib.Invoice) (models.Subscription, bool) {
+	var sub models.Subscription
+	if id := invoiceSubID(invoice); id != "" {
+		if config.DB.Where("stripe_subscription_id = ?", id).First(&sub).Error == nil {
+			return sub, true
+		}
+		// La factura es de otra suscripción (p. ej. un intento viejo): no se toca la del agente.
+		return sub, false
+	}
+	if invoice.Customer == nil {
+		return sub, false
+	}
+	if config.DB.Where("stripe_customer_id = ?", invoice.Customer.ID).First(&sub).Error != nil {
+		return sub, false
+	}
+	return sub, true
 }
 
 // ── Helper compartido entre ConfirmPayment y el webhook ──────────────────────
@@ -299,11 +333,6 @@ func activateSubscriptionFromPaymentIntent(piID string, userID uint, plan, billi
 
 	log.Printf("✅ [CONFIRM] Suscripción %d activada → Plan: %s | Expira: %s",
 		sub.ID, plan, periodEnd.Format("2006-01-02"))
-
-	// White label: queda pendiente vincular su proyecto de Railway (/admin/projects).
-	if IsVerticalPlanID(plan) {
-		EnsureClientProject(userID, plan)
-	}
 
 	// ── Registrar pago (evitar duplicados) ───────────────────────────────────
 	// FIX: si el webhook ya creó el pago, lo retornamos igual para que

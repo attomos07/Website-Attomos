@@ -896,6 +896,13 @@ async function processPayment() {
         }
         
         console.log('✅ Payment confirmed on backend');
+
+        // El software (plan por giro) se ve en "Mi sistema"; el agente, en el dashboard
+        const confirmData = await confirmResponse.json().catch(() => ({}));
+        if (confirmData.redirect) {
+            const btn = document.querySelector('#successModal .btn-success');
+            if (btn) btn.setAttribute('onclick', `window.location.href='${confirmData.redirect}'`);
+        }
         
         hideProcessingModal();
         showSuccessModal();

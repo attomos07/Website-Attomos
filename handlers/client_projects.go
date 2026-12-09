@@ -38,45 +38,84 @@ const clientProjectSyncEvery = 6 * time.Hour
 
 // ── Alta y estado ───────────────────────────────────────────────────────────
 
-// EnsureClientProject crea (o reactiva) el proyecto del cliente al pagar un
-// plan por giro. Queda "pending" hasta que el admin vincule su proyecto.
-func EnsureClientProject(userID uint, planID string) {
+// EnsureClientProject regresa el proyecto del cliente y lo crea si no
+// existe. Queda "pending" hasta que el admin vincule su proyecto.
+func EnsureClientProject(userID uint, planID string) *models.ClientProject {
 	var p models.ClientProject
-	err := config.DB.Where("user_id = ?", userID).First(&p).Error
-	if err != nil {
-		p = models.ClientProject{UserID: userID, PlanID: planID, Status: models.ClientProjectPending}
+	if err := config.DB.Where("user_id = ?", userID).First(&p).Error; err != nil {
+		p = models.ClientProject{
+			UserID:             userID,
+			PlanID:             planID,
+			Status:             models.ClientProjectPending,
+			SubscriptionStatus: models.SoftwareSubInactive,
+		}
 		if err := config.DB.Create(&p).Error; err != nil {
 			log.Printf("⚠️  [PROYECTOS] No se pudo crear el proyecto del usuario %d: %v", userID, err)
-			return
+			return nil
 		}
-		log.Printf("🆕 [PROYECTOS] Usuario %d pagó %s — falta vincular su proyecto de Railway", userID, planID)
-		return
+		log.Printf("🆕 [PROYECTOS] Usuario %d: proyecto creado para %s", userID, planID)
+		return &p
 	}
-	p.PlanID = planID
-	if p.Status == models.ClientProjectCancelled {
-		if p.RailwayProjectID != "" {
-			p.Status = models.ClientProjectActive
-		} else {
-			p.Status = models.ClientProjectPending
-		}
+	if planID != "" && p.PlanID != planID {
+		p.PlanID = planID
+		config.DB.Model(&p).Update("plan_id", planID)
 	}
-	config.DB.Save(&p)
+	return &p
 }
 
-// markClientProjectCancelled — al cancelarse la suscripción.
-func markClientProjectCancelled(userID uint) {
-	config.DB.Model(&models.ClientProject{}).Where("user_id = ?", userID).
-		Update("status", models.ClientProjectCancelled)
+// reopenClientProject — al pagar de nuevo un software cancelado, el
+// proyecto vuelve a activo (si ya estaba vinculado) o a pendiente.
+func reopenClientProject(p *models.ClientProject) {
+	if p.Status != models.ClientProjectCancelled {
+		return
+	}
+	if p.RailwayProjectID != "" {
+		p.Status = models.ClientProjectActive
+	} else {
+		p.Status = models.ClientProjectPending
+	}
+}
+
+// markClientProjectCancelled — al cancelarse la suscripción del software.
+func markClientProjectCancelled(p *models.ClientProject) {
+	now := time.Now()
+	config.DB.Model(p).Updates(map[string]any{
+		"status":              models.ClientProjectCancelled,
+		"subscription_status": models.SoftwareSubCanceled,
+		"updated_at":          now,
+	})
+}
+
+// hasAgentPlan — true si el cliente tiene un plan de agentes (el de la
+// tabla subscriptions), incluido el gratuito.
+func hasAgentPlan(sub *models.Subscription) bool {
+	if sub == nil || sub.Plan == "" || sub.Plan == "pending" || IsVerticalPlanID(sub.Plan) {
+		return false
+	}
+	switch sub.Status {
+	case "canceled", "inactive", "":
+		return false
+	}
+	return true
+}
+
+// softwareState — si el cliente tiene el software y si es lo único que
+// tiene (entonces su panel en Attomos es solo "Mi sistema").
+func softwareState(userID uint) (project *models.ClientProject, hasSoftware, softwareOnly bool) {
+	var p models.ClientProject
+	if err := config.DB.Where("user_id = ?", userID).First(&p).Error; err != nil || !p.HasSoftware() {
+		return nil, false, false
+	}
+	var sub models.Subscription
+	agent := config.DB.Where("user_id = ?", userID).First(&sub).Error == nil && hasAgentPlan(&sub)
+	return &p, true, !agent
 }
 
 // IsSoftwareOnlyUser — true si el cliente solo paga el software (plan por
-// giro). Su panel en Attomos es solo "Mi sistema".
+// giro) y no tiene plan de agentes. Su panel en Attomos es solo "Mi sistema".
 func IsSoftwareOnlyUser(userID uint) bool {
-	var sub models.Subscription
-	if err := config.DB.Select("plan").Where("user_id = ?", userID).First(&sub).Error; err != nil {
-		return false
-	}
-	return IsVerticalPlanID(sub.Plan)
+	_, _, only := softwareState(userID)
+	return only
 }
 
 // verticalPlanForBilling busca el plan aunque esté oculto del index: los
@@ -96,11 +135,10 @@ func verticalPlanForBilling(planID string) (*models.VerticalPlan, error) {
 // ── Consumo ─────────────────────────────────────────────────────────────────
 
 // usagePeriodStart — desde cuándo se cuenta el consumo del mes en curso:
-// el inicio del periodo de su suscripción, o el día 1 si no hay.
-func usagePeriodStart(userID uint) time.Time {
-	var sub models.Subscription
-	if err := config.DB.Where("user_id = ?", userID).First(&sub).Error; err == nil && sub.CurrentPeriodStart != nil {
-		return *sub.CurrentPeriodStart
+// el inicio del periodo de la suscripción del software, o el día 1.
+func usagePeriodStart(p *models.ClientProject) time.Time {
+	if p.CurrentPeriodStart != nil {
+		return *p.CurrentPeriodStart
 	}
 	now := time.Now()
 	return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
@@ -112,7 +150,7 @@ func syncClientProject(ctx context.Context, p *models.ClientProject) error {
 	if p.RailwayProjectID == "" {
 		return errors.New("el proyecto no está vinculado")
 	}
-	usage, err := railwayapi.GetProjectUsage(ctx, p.RailwayProjectID, usagePeriodStart(p.UserID), time.Now())
+	usage, err := railwayapi.GetProjectUsage(ctx, p.RailwayProjectID, usagePeriodStart(p), time.Now())
 	if err != nil {
 		return err
 	}
@@ -150,6 +188,9 @@ func projectView(p models.ClientProject, plan *models.VerticalPlan) gin.H {
 		"lastBucketGb":         p.LastBucketGB,
 		"lastSyncedAt":         p.LastSyncedAt,
 		"createdAt":            p.CreatedAt,
+		"subscriptionStatus":   p.SubscriptionStatus,
+		"nextChargeAt":         p.CurrentPeriodEnd,
+		"cancelAtPeriodEnd":    p.CancelAtPeriodEnd,
 		"railwayProjectUrl":    "",
 		"estimatedExtrasMxn":   0.0,
 		"estimatedExcessMxn":   0.0,
@@ -189,19 +230,15 @@ func handleInvoiceCreatedUsage(inv *stripe.Invoice) {
 		return
 	}
 
-	var sub models.Subscription
-	if err := config.DB.Where("stripe_subscription_id = ?", inv.Subscription.ID).First(&sub).Error; err != nil {
-		return
-	}
-	if !IsVerticalPlanID(sub.Plan) {
-		return // solo los planes por giro llevan consumo
-	}
 	var project models.ClientProject
-	if err := config.DB.Where("user_id = ?", sub.UserID).First(&project).Error; err != nil || project.RailwayProjectID == "" {
-		log.Printf("ℹ️  [CONSUMO] Factura %s: el usuario %d no tiene proyecto vinculado, sin cargos extra", inv.ID, sub.UserID)
+	if err := config.DB.Where("stripe_subscription_id = ?", inv.Subscription.ID).First(&project).Error; err != nil {
+		return // no es la suscripción de un software (es la de agentes u otra)
+	}
+	if project.RailwayProjectID == "" {
+		log.Printf("ℹ️  [CONSUMO] Factura %s: el usuario %d no tiene proyecto vinculado, sin cargos extra", inv.ID, project.UserID)
 		return
 	}
-	plan, err := verticalPlanForBilling(sub.Plan)
+	plan, err := verticalPlanForBilling(project.PlanID)
 	if err != nil {
 		log.Printf("⚠️  [CONSUMO] Factura %s: %v", inv.ID, err)
 		return
@@ -230,7 +267,7 @@ func handleInvoiceCreatedUsage(inv *stripe.Invoice) {
 	extras := plan.UsageExtras(usage.CostUSD, bucketGB)
 	charge := models.ProjectUsageCharge{
 		ClientProjectID: project.ID,
-		UserID:          sub.UserID,
+		UserID:          project.UserID,
 		StripeInvoiceID: inv.ID,
 		PeriodStart:     start,
 		PeriodEnd:       end,
@@ -338,9 +375,9 @@ func AdminListClientProjects(c *gin.Context) {
 		u := users[p.UserID]
 		row["company"] = u.Company
 		row["email"] = u.Email
-		if s, ok := subs[p.UserID]; ok {
-			row["subscriptionStatus"] = s.Status
-			row["nextChargeAt"] = s.CurrentPeriodEnd
+		row["agentPlan"] = ""
+		if sb, ok := subs[p.UserID]; ok && hasAgentPlan(&sb) {
+			row["agentPlan"] = sb.Plan // también tiene agente de WhatsApp
 		}
 		out = append(out, row)
 	}
@@ -352,10 +389,13 @@ func AdminListClientProjects(c *gin.Context) {
 }
 
 // AdminCreateClientProject — POST /admin/api/client-projects
-// Para clientes que ya pagaban antes de esta función: se busca por correo.
+// Agrega a mano a un cliente (por correo): uno que pagó por fuera o antes de
+// que existiera esta sección. Su cobro mensual no pasa por aquí hasta que
+// compre el plan en el checkout.
 func AdminCreateClientProject(c *gin.Context) {
 	var in struct {
-		Email string `json:"email"`
+		Email  string `json:"email"`
+		PlanID string `json:"planId"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.Email) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Escribe el correo del cliente."})
@@ -366,13 +406,17 @@ func AdminCreateClientProject(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "No hay ningún cliente con ese correo."})
 		return
 	}
-	var sub models.Subscription
-	config.DB.Where("user_id = ?", user.ID).First(&sub)
-	if !IsVerticalPlanID(sub.Plan) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Ese cliente no tiene un plan por giro (solo software)."})
+	planID := strings.TrimSpace(in.PlanID)
+	if planID == "" {
+		var first models.VerticalPlan
+		if config.DB.Order("sort_order asc, id asc").First(&first).Error == nil {
+			planID = VerticalPlanPrefix + first.Slug
+		}
+	}
+	if EnsureClientProject(user.ID, planID) == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "No se pudo agregar"})
 		return
 	}
-	EnsureClientProject(user.ID, sub.Plan)
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
@@ -530,25 +574,23 @@ func GetMiSistema(c *gin.Context) {
 	}
 	user := userInterface.(*models.User)
 
-	var sub models.Subscription
-	if err := config.DB.Where("user_id = ?", user.ID).First(&sub).Error; err != nil || !IsVerticalPlanID(sub.Plan) {
-		c.JSON(http.StatusOK, gin.H{"success": true, "softwareOnly": false})
-		return
+	project, hasSoftware, softwareOnly := softwareState(user.ID)
+	if !hasSoftware {
+		// Un proyecto cancelado también se muestra, para que pueda reactivarlo.
+		var p models.ClientProject
+		if config.DB.Where("user_id = ? AND subscription_status = ?", user.ID, models.SoftwareSubCanceled).First(&p).Error != nil {
+			c.JSON(http.StatusOK, gin.H{"success": true, "hasSoftware": false})
+			return
+		}
+		project = &p
 	}
-	plan, _ := verticalPlanForBilling(sub.Plan)
-
-	var project models.ClientProject
-	if err := config.DB.Where("user_id = ?", user.ID).First(&project).Error; err != nil {
-		// Pagó antes de que existiera este registro.
-		EnsureClientProject(user.ID, sub.Plan)
-		config.DB.Where("user_id = ?", user.ID).First(&project)
-	}
+	plan, _ := verticalPlanForBilling(project.PlanID)
 
 	// Consumo al día (cada 6 horas como máximo, para no pegarle a Railway en cada visita).
 	if project.Status == models.ClientProjectActive && railwayapi.Configured() &&
 		(project.LastSyncedAt == nil || time.Since(*project.LastSyncedAt) > clientProjectSyncEvery) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
-		if err := syncClientProject(ctx, &project); err != nil {
+		if err := syncClientProject(ctx, project); err != nil {
 			log.Printf("⚠️  [MI SISTEMA] Usuario %d: %v", user.ID, err)
 		}
 		cancel()
@@ -557,20 +599,30 @@ func GetMiSistema(c *gin.Context) {
 	var charges []models.ProjectUsageCharge
 	config.DB.Where("user_id = ?", user.ID).Order("period_end desc").Limit(12).Find(&charges)
 
-	view := projectView(project, plan)
+	view := projectView(*project, plan)
 	// El cliente no necesita los IDs internos de Railway.
 	delete(view, "railwayProjectId")
 	delete(view, "railwayProjectUrl")
 	delete(view, "notes")
 
+	// Plan de agentes (si también lo tiene)
+	agentPlan := ""
+	var sub models.Subscription
+	if config.DB.Where("user_id = ?", user.ID).First(&sub).Error == nil && hasAgentPlan(&sub) {
+		agentPlan = sub.Plan
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"success":      true,
-		"softwareOnly": true,
+		"hasSoftware":  hasSoftware,
+		"softwareOnly": softwareOnly,
+		"agentPlan":    agentPlan,
 		"company":      user.Company,
 		"project":      view,
 		"subscription": gin.H{
-			"status":       sub.Status,
-			"nextChargeAt": sub.CurrentPeriodEnd,
+			"status":            project.SubscriptionStatus,
+			"nextChargeAt":      project.CurrentPeriodEnd,
+			"cancelAtPeriodEnd": project.CancelAtPeriodEnd,
 		},
 		"charges": charges,
 	})

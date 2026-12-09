@@ -262,6 +262,15 @@ func GetCurrentUser(c *gin.Context) {
 		"projectStatus": user.GetGCPProjectStatus(),
 		"currentPlan":   currentPlan,
 	}
+	// Software por giro (white label). Va aparte del plan de agentes.
+	if project, hasSoftware, softwareOnly := softwareState(user.ID); hasSoftware {
+		out["hasSoftware"] = true
+		out["softwarePlan"] = project.PlanID
+		out["softwareOnly"] = softwareOnly
+		if softwareOnly {
+			out["currentPlan"] = project.PlanID
+		}
+	}
 	// Cuenta del equipo: su nombre y sus roles (el sidebar solo le muestra
 	// lo suyo). No se manda el correo del dueño.
 	if s := currentStaff(c); s != nil {

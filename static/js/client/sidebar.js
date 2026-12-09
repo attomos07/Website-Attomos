@@ -131,17 +131,24 @@
         retarget(true);
     }
 
-    // White label: el cliente que solo paga el software (plan "v-…") ve solo
-    // "Mi sistema". Usa la misma clase que las cuentas del equipo, que oculta
-    // con !important sin tocar style.display.
-    function applySoftwareOnly(plan) {
+    // White label (software por giro, va aparte del plan de agentes):
+    //  · hasSoftware  → aparece "Mi sistema" en el menú.
+    //  · softwareOnly → no tiene agente: ve solo "Mi sistema". Usa la misma
+    //    clase que las cuentas del equipo (oculta con !important).
+    function applySoftwareOnly(user) {
         const item = document.getElementById('miSistemaMenuItem');
-        if (!item) return; // el sidebar del admin no tiene este elemento
-        const on = typeof plan === 'string' && plan.startsWith('v-');
-        if (item) item.style.display = on ? '' : 'none';
-        sidebar.classList.toggle('sb-software-only', on);
-        if (!on) return;
-        scroll.querySelectorAll('.sb-item').forEach((el) => el.classList.toggle('sb-staff-off', el.id !== 'miSistemaMenuItem'));
+        if (!item || !user) return; // el sidebar del admin no tiene este elemento
+        const legacy = typeof user.currentPlan === 'string' && user.currentPlan.startsWith('v-');
+        const has  = !!user.hasSoftware || legacy;
+        const only = user.softwareOnly !== undefined ? !!user.softwareOnly : legacy;
+        item.style.display = has ? '' : 'none';
+        const wasOnly = sidebar.classList.contains('sb-software-only');
+        sidebar.classList.toggle('sb-software-only', only);
+        if (only) {
+            scroll.querySelectorAll('.sb-item').forEach((el) => el.classList.toggle('sb-staff-off', el.id !== 'miSistemaMenuItem'));
+        } else if (wasOnly && !sidebar.classList.contains('sb-staff')) {
+            scroll.querySelectorAll('.sb-item.sb-staff-off').forEach((el) => el.classList.remove('sb-staff-off'));
+        }
         updateGroups();
         setActivePage();
         retarget(true);
@@ -265,7 +272,7 @@
             const plan        = data.subscription?.plan || 'gratuito';
             const userBizType = (data.user?.businessType || '').toLowerCase();
             applyStaff(data.user?.staff || null);
-            applySoftwareOnly(data.user?.currentPlan);
+            applySoftwareOnly(data.user || null);
 
             const portfolioItem  = document.getElementById('portfolioMenuItem');
             const myBusinessItem = document.getElementById('myBusinessMenuItem');
@@ -875,7 +882,7 @@
     try {
         const cached = JSON.parse(localStorage.getItem('userData') || 'null');
         if (cached && cached.staff) applyStaff(cached.staff);
-        if (cached && cached.currentPlan) applySoftwareOnly(cached.currentPlan);
+        if (cached) applySoftwareOnly(cached);
     } catch (_) {}
     setActivePage();
     applyUiTexts();

@@ -4,11 +4,24 @@ import "time"
 
 // ============================================
 // PROYECTOS DEL WHITE LABEL (un proyecto de Railway por cliente)
-// Se crea solo en "pending" cuando el cliente paga un plan por giro
-// ("v-optica"). El admin crea el proyecto en Railway a mano y lo vincula
-// desde /admin/projects; con eso el sistema sabe cuánto consume el cliente
-// y le cobra el excedente en su siguiente factura.
+// Se crea cuando el cliente compra un plan por giro ("v-optica"). El admin
+// crea el proyecto en Railway a mano y lo vincula desde /admin/projects;
+// con eso el sistema sabe cuánto consume el cliente y le cobra el
+// excedente en su siguiente factura.
+//
+// También guarda la SUSCRIPCIÓN DEL SOFTWARE en Stripe. Va aparte de la
+// tabla subscriptions (que es la del plan de agentes) para que un cliente
+// pueda tener las dos: su sistema y su agente de WhatsApp, cada una con su
+// propio cobro. Las dos comparten el mismo cliente de Stripe.
 // ============================================
+
+// Estados de la suscripción del software (los mismos nombres que Stripe).
+const (
+	SoftwareSubInactive = "inactive" // creada, esperando el primer pago
+	SoftwareSubActive   = "active"
+	SoftwareSubPastDue  = "past_due"
+	SoftwareSubCanceled = "canceled"
+)
 
 // Estados de un proyecto de cliente.
 const (
@@ -32,6 +45,15 @@ type ClientProject struct {
 	BucketID             string `gorm:"size:64" json:"bucketId"`
 	Notes                string `gorm:"type:text" json:"notes"`
 
+	// Suscripción del software en Stripe (aparte del plan de agentes).
+	StripeSubscriptionID string     `gorm:"size:255;index" json:"stripeSubscriptionId"`
+	StripePriceID        string     `gorm:"size:255" json:"-"`
+	SubscriptionStatus   string     `gorm:"size:20;default:inactive" json:"subscriptionStatus"`
+	CurrentPeriodStart   *time.Time `json:"currentPeriodStart"`
+	CurrentPeriodEnd     *time.Time `json:"currentPeriodEnd"`
+	AmountCents          int64      `json:"amountCents"` // precio mensual con el que se suscribió
+	CancelAtPeriodEnd    bool       `json:"cancelAtPeriodEnd"`
+
 	// Última lectura del consumo (mes en curso), para mostrar en paneles.
 	LastRailwayUSD float64    `json:"lastRailwayUsd"`
 	LastBucketGB   float64    `json:"lastBucketGb"`
@@ -42,6 +64,16 @@ type ClientProject struct {
 }
 
 func (ClientProject) TableName() string { return "client_projects" }
+
+// HasSoftware — true si ya pagó el software y no lo ha cancelado
+// (un pago atrasado sigue contando: Stripe lo reintenta).
+func (p ClientProject) HasSoftware() bool {
+	switch p.SubscriptionStatus {
+	case SoftwareSubActive, SoftwareSubPastDue, "trialing":
+		return true
+	}
+	return false
+}
 
 // SiteURL — la liga del sistema del cliente: su dominio propio o el temporal.
 func (p ClientProject) SiteURL() string {

@@ -70,7 +70,7 @@
                 ? `${mxn.format(p.estimatedExtrasMxn || 0)}<span class="sub">hosting ${mxn.format(p.estimatedExcessMxn || 0)} · alm. ${mxn.format(p.estimatedStorageMxn || 0)}</span>`
                 : '<span class="vpj-muted">—</span>';
             return `<tr data-id="${p.id}">
-                <td class="vpj-client-cell"><strong>${esc(p.company || p.email)}</strong><span>${esc(p.email)} · ${esc(p.planName)}</span></td>
+                <td class="vpj-client-cell"><strong>${esc(p.company || p.email)}</strong><span>${esc(p.email)} · ${esc(p.planName)}</span>${payTag(p)}</td>
                 <td><span class="vpj-status ${esc(p.status)}">${esc(STATUS[p.status] || p.status)}</span></td>
                 <td>${railway}</td>
                 <td class="vpj-domain">${site}</td>
@@ -83,6 +83,17 @@
                 </div></td>
             </tr>`;
         }).join('');
+    }
+
+    // Estado del cobro del software y si también tiene agente de WhatsApp
+    const PAY = { active: ['ok', 'Al corriente'], past_due: ['warn', 'Pago atrasado'], inactive: ['off', 'Sin pagar'], canceled: ['off', 'Cancelado'] };
+    const AGENT = { gratuito: 'Gratuito', proton: 'Protón', neutron: 'Neutrón', electron: 'Electrón' };
+    function payTag(p) {
+        const [cls, label] = PAY[p.subscriptionStatus] || PAY.inactive;
+        const next = p.subscriptionStatus === 'active' && p.nextChargeAt
+            ? ` · ${new Date(p.nextChargeAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : '';
+        const agent = p.agentPlan ? `<em class="vpj-tag agent">+ Agente ${esc(AGENT[p.agentPlan] || p.agentPlan)}</em>` : '';
+        return `<span class="vpj-tags"><em class="vpj-tag ${cls}">${esc(label + next)}</em>${agent}</span>`;
     }
 
     // ── Modales ─────────────────────────────────────────

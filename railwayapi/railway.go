@@ -1,4 +1,3 @@
-package railwayapi
 // Package railwayapi consulta la API pública de Railway (GraphQL) para saber
 // cuánto consume el proyecto de cada cliente del white label.
 //

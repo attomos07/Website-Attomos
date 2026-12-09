@@ -16,6 +16,7 @@ import (
 	"attomos/google"
 	"attomos/mailer"
 	"attomos/payments"
+
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -131,6 +132,9 @@ func DeleteAccount(c *gin.Context) {
 			}
 		}
 	}
+
+	// Software por giro (white label): su suscripción va aparte
+	cancelSoftwareForUser(user.ID)
 
 	// Eliminar suscripciones de BD
 	if err := config.DB.Where("user_id = ?", user.ID).Delete(&models.Subscription{}).Error; err != nil {

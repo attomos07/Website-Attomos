@@ -122,7 +122,8 @@ func main() {
 		log.Fatal("❌ Error en migración del blog:", err)
 	}
 	handlers.EnsureBlogSeed()
-	handlers.EnsureVerticalPlanSeed() // plan de ópticas la primera vez
+	handlers.EnsureVerticalPlanSeed()             // plan de ópticas la primera vez
+	handlers.MigrateLegacySoftwareSubscriptions() // software y agente van en suscripciones separadas
 
 	handlers.InitTelegramManager()
 	handlers.StartBotShopSweeper() // tienda del bot: confirma pagos con tarjeta y libera apartados vencidos

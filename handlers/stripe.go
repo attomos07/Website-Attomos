@@ -4,7 +4,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
 
 	"attomos/config"
 	"attomos/models"
@@ -100,73 +99,64 @@ func CreateCheckoutSession(c *gin.Context) {
 		}
 	}
 
-	// ── Plan por giro ("v-optica"): precio dinámico desde /admin/plans ───────
-	// No tiene Price ID fijo: se cobra el precio que tenga el plan hoy.
-	var verticalPlan *models.VerticalPlan
+	// ── Plan por giro ("v-optica"): suscripción del SOFTWARE ────────────────
+	// Va aparte del plan de agentes: no cancela ni cambia el agente que ya
+	// tenga el cliente. Precio dinámico desde /admin/plans, siempre mensual.
+	var stripeSub *stripe.Subscription
 	if IsVerticalPlanID(req.Plan) {
-		verticalPlan, err = findVerticalPlan(req.Plan)
-		if err != nil {
-			log.Printf("❌ [CHECKOUT] %v", err)
+		verticalPlan, verr := findVerticalPlan(req.Plan)
+		if verr != nil {
+			log.Printf("❌ [CHECKOUT] %v", verr)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Plan inválido o no disponible"})
 			return
 		}
-		req.BillingPeriod = "monthly" // los planes por giro solo se cobran mensual
-	}
-
-	// ── Obtener Price ID del plan ────────────────────────────────────────────
-	priceID := ""
-	if verticalPlan == nil {
-		priceID = stripeService.GetPriceIDForPlan(req.Plan, req.BillingPeriod)
+		req.BillingPeriod = "monthly"
+		stripeSub, err = startSoftwareSubscription(stripeService, user.ID, stripeCustomerID, verticalPlan)
+		if err == errSoftwareAlreadyActive {
+			c.JSON(http.StatusConflict, gin.H{"error": "Ya tienes tu sistema activo. Lo encuentras en Mi sistema."})
+			return
+		}
+		if err != nil {
+			log.Printf("❌ [CHECKOUT] Error creando la suscripción del software: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al crear la suscripción"})
+			return
+		}
+	} else {
+		// ── Plan de agentes: Price ID fijo ───────────────────────────────────
+		priceID := stripeService.GetPriceIDForPlan(req.Plan, req.BillingPeriod)
 		if priceID == "" {
 			log.Printf("❌ [CHECKOUT] No se encontró Price ID para plan=%s billing=%s", req.Plan, req.BillingPeriod)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Plan inválido o no configurado"})
 			return
 		}
 		log.Printf("✅ [CHECKOUT] Price ID: %s", priceID)
-	}
 
-	// ── Cancelar suscripción Stripe anterior si existe ───────────────────────
-	if subscription.StripeSubscriptionID != "" {
-		log.Printf("🔄 [CHECKOUT] Cancelando suscripción Stripe anterior: %s", subscription.StripeSubscriptionID)
-		if _, err := stripeService.CancelSubscription(subscription.StripeSubscriptionID); err != nil {
-			log.Printf("⚠️  [CHECKOUT] No se pudo cancelar sub anterior (continuando): %v", err)
+		// Cancelar la suscripción de agentes anterior (la del software no se toca)
+		if subscription.StripeSubscriptionID != "" {
+			log.Printf("🔄 [CHECKOUT] Cancelando suscripción Stripe anterior: %s", subscription.StripeSubscriptionID)
+			if _, err := stripeService.CancelSubscription(subscription.StripeSubscriptionID); err != nil {
+				log.Printf("⚠️  [CHECKOUT] No se pudo cancelar sub anterior (continuando): %v", err)
+			}
 		}
-	}
 
-	// ── Crear Subscription recurrente en Stripe ──────────────────────────────
-	log.Printf("🔔 [CHECKOUT] Creando Subscription recurrente en Stripe...")
-	var stripeSub *stripe.Subscription
-	if verticalPlan != nil {
-		productID, amountCents, perr := verticalPlanStripePrice(stripeService, verticalPlan)
-		if perr != nil {
-			log.Printf("❌ [CHECKOUT] Error preparando el plan %s en Stripe: %v", req.Plan, perr)
+		log.Printf("🔔 [CHECKOUT] Creando Subscription recurrente en Stripe...")
+		stripeSub, err = stripeService.CreateSubscription(stripeCustomerID, priceID)
+		if err != nil {
+			log.Printf("❌ [CHECKOUT] Error creando Subscription en Stripe: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al crear la suscripción"})
 			return
 		}
-		log.Printf("✅ [CHECKOUT] Plan por giro %s | Producto: %s | $%.2f MXN al mes", req.Plan, productID, float64(amountCents)/100)
-		stripeSub, err = stripeService.CreateSubscriptionWithAmount(stripeCustomerID, productID, amountCents, "mxn",
-			map[string]string{"plan": req.Plan, "user_id": strconv.FormatUint(uint64(user.ID), 10)})
-	} else {
-		stripeSub, err = stripeService.CreateSubscription(stripeCustomerID, priceID)
-	}
-	if err != nil {
-		log.Printf("❌ [CHECKOUT] Error creando Subscription en Stripe: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al crear la suscripción"})
-		return
+
+		// Guardar StripeSubscriptionID y StripePriceID en BD (estado aún pending_payment)
+		subscription.StripeSubscriptionID = stripeSub.ID
+		subscription.StripePriceID = priceID
+		subscription.Plan = req.Plan
+		subscription.BillingCycle = req.BillingPeriod
+		subscription.Status = "inactive" // El webhook lo activará al confirmar pago
+		config.DB.Save(&subscription)
 	}
 
 	log.Printf("✅ [CHECKOUT] Stripe Subscription creada: %s | Status: %s", stripeSub.ID, stripeSub.Status)
-
-	// Guardar StripeSubscriptionID y StripePriceID en BD (estado aún pending_payment)
-	subscription.StripeSubscriptionID = stripeSub.ID
-	if priceID == "" && stripeSub.Items != nil && len(stripeSub.Items.Data) > 0 && stripeSub.Items.Data[0].Price != nil {
-		priceID = stripeSub.Items.Data[0].Price.ID // precio que Stripe creó con price_data
-	}
-	subscription.StripePriceID = priceID
-	subscription.Plan = req.Plan
-	subscription.BillingCycle = req.BillingPeriod
-	subscription.Status = "inactive" // El webhook lo activará al confirmar pago
-	config.DB.Save(&subscription)
 
 	// ── Extraer client_secret del primer invoice ─────────────────────────────
 	if stripeSub.LatestInvoice == nil || stripeSub.LatestInvoice.PaymentIntent == nil {
@@ -214,6 +204,28 @@ func ConfirmPayment(c *gin.Context) {
 	user := userInterface.(*models.User)
 
 	log.Printf("💳 [CONFIRM] Usuario ID: %d | PI: %s | Plan: %s", user.ID, req.PaymentIntentID, req.Plan)
+
+	// Software (plan por giro): se activa en su proyecto, sin tocar el agente
+	if IsVerticalPlanID(req.Plan) {
+		payment, err := activateSoftwareFromPaymentIntent(req.PaymentIntentID, user.ID, req.Plan)
+		if err != nil {
+			log.Printf("❌ [CONFIRM] %v", err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if req.Invoice != nil && req.Invoice.RequiresInvoice {
+			if err := SaveInvoiceFromCheckout(user.ID, payment.ID, *req.Invoice); err != nil {
+				log.Printf("⚠️  [CONFIRM] Error guardando factura: %v", err)
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"message":      "Pago confirmado exitosamente",
+			"subscription": gin.H{"plan": req.Plan, "status": "active"},
+			"payment":      gin.H{"id": payment.ID, "amount": payment.GetFormattedAmount()},
+			"redirect":     "/mi-sistema",
+		})
+		return
+	}
 
 	// Delegar en el helper compartido con el webhook
 	payment, subscription, err := activateSubscriptionFromPaymentIntent(req.PaymentIntentID, user.ID, req.Plan, req.BillingPeriod)

@@ -2,6 +2,8 @@
    mi-sistema.js — Mi sistema (white label, solo software)
    Muestra si el sistema del cliente ya está en línea, su liga,
    su plan, lo que lleva de consumo y lo que se le ha cobrado.
+   El software va aparte del plan de agentes: el cliente puede
+   comprar su agente él solo desde /plans.
    API: GET /api/mi-sistema (handlers/client_projects.go)
    ============================================================ */
 
@@ -33,8 +35,8 @@
             $('msHero').innerHTML = '<div class="ms-hero-body"><h2>No se pudo cargar tu sistema</h2><p>Revisa tu conexión y vuelve a intentarlo.</p></div>';
             return;
         }
-        // Si no es cliente de solo software, su panel es el de siempre.
-        if (!data.softwareOnly) { window.location.href = '/dashboard'; return; }
+        // Sin sistema (nunca lo compró): su panel es el de siempre.
+        if (!data.project) { window.location.href = '/dashboard'; return; }
         render(data);
     }
 
@@ -44,6 +46,7 @@
         if (data.company) $('msSubtitle').textContent = `El sistema de ${data.company} en línea, tu plan y lo que llevas de consumo este mes.`;
 
         renderHero(p, company);
+        renderAlert(data);
 
         // Indicadores
         $('msStats').hidden = false;
@@ -80,7 +83,7 @@
             <td class="num"><b>${mxn.format(c.totalMxn)}</b></td>
         </tr>`).join('');
 
-        $('msAgentBtn').href = wa(`Hola, soy de ${company}. Quiero agregar un agente de WhatsApp a mi sistema.`);
+        renderAgent(data.agentPlan);
         $('msSupportBtn').href = wa(`Hola, soy de ${company}. Tengo una duda con mi sistema.`);
         $('msGrid').hidden = false;
     }
@@ -116,8 +119,8 @@
                 <div class="ms-hero-body">
                     <span class="ms-pill off">Cancelado</span>
                     <h2>Tu suscripción está cancelada</h2>
-                    <p>Si quieres volver a activar tu sistema, escríbenos y lo dejamos como estaba.</p>
-                    <div class="ms-hero-actions"><a class="btn solid" href="${esc(wa(`Hola, soy de ${company}. Quiero reactivar mi sistema.`))}" target="_blank" rel="noopener">Reactivar mi sistema</a></div>
+                    <p>Puedes volver a activar tu sistema cuando quieras. Lo dejamos como estaba.</p>
+                    <div class="ms-hero-actions"><a class="btn solid" href="${esc(checkoutUrl(p.planId))}">Reactivar mi sistema</a></div>
                 </div>`;
             return;
         }
@@ -135,6 +138,47 @@
                     <li><span></span>Listo para usar</li>
                 </ol>
             </div>`;
+    }
+
+    const checkoutUrl = (planId) => `/checkout?plan=${encodeURIComponent(planId || '')}&billing=monthly`;
+    const AGENT_NAMES = { gratuito: 'Gratuito', proton: 'Protón', neutron: 'Neutrón', electron: 'Electrón' };
+
+    // Agente de WhatsApp: lo compra él solo en /plans (es otra suscripción;
+    // su sistema no se toca). Si ya lo tiene, lo manda a sus agentes.
+    function renderAgent(agentPlan) {
+        const box = document.querySelector('.ms-agent');
+        const btn = $('msAgentBtn');
+        btn.removeAttribute('target');
+        btn.removeAttribute('rel');
+        if (agentPlan) {
+            box.classList.add('has-agent');
+            box.querySelector('h2').textContent = 'Tu agente de WhatsApp';
+            box.querySelector('p').textContent = `Tienes el plan ${AGENT_NAMES[agentPlan] || agentPlan}. Configura tu agente, revisa sus conversaciones y conéctalo con tu sistema.`;
+            btn.textContent = 'Ir a mis agentes';
+            btn.href = '/my-agents';
+            return;
+        }
+        btn.textContent = 'Ver planes del agente';
+        btn.href = '/plans';
+        const note = document.createElement('span');
+        note.className = 'ms-agent-note';
+        note.textContent = 'Se cobra aparte de tu sistema. Tu sistema sigue igual.';
+        btn.insertAdjacentElement('afterend', note);
+    }
+
+    // Pago atrasado o cancelación programada
+    function renderAlert(data) {
+        const sub = data.subscription || {};
+        const el = $('msAlert');
+        if (!el) return;
+        let html = '';
+        if (sub.status === 'past_due') {
+            html = '<strong>No pudimos cobrar tu plan.</strong> Actualiza tu tarjeta en <a href="/billing/payment-method">Método de pago</a> para que tu sistema siga en línea.';
+        } else if (sub.cancelAtPeriodEnd && sub.nextChargeAt) {
+            html = `<strong>Tu plan termina el ${esc(fmtDate(sub.nextChargeAt))}.</strong> Después de esa fecha tu sistema se apaga.`;
+        }
+        el.innerHTML = html;
+        el.hidden = !html;
     }
 
     let toastTimer;

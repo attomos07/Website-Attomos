@@ -297,6 +297,10 @@ func SetDefaultPaymentMethod(c *gin.Context) {
 		return
 	}
 
+	// Las suscripciones guardan su propia tarjeta (on_subscription), que pesa
+	// más que la del cliente: se cambia en las dos (agente y software).
+	syncSubscriptionsDefaultPM(user.ID, sub.StripeSubscriptionID, pmID)
+
 	log.Printf("✅ [User %d] Default payment method actualizado: %s", user.ID, pmID)
 	c.JSON(http.StatusOK, gin.H{"message": "Tarjeta principal actualizada"})
 }
@@ -356,6 +360,28 @@ func setCustomerDefaultPM(customerID, pmID string) error {
 	}
 	_, err := customer.Update(customerID, params)
 	return err
+}
+
+// syncSubscriptionsDefaultPM pone la tarjeta principal en la suscripción del
+// agente y en la del software (si la tiene), para que los próximos cobros y
+// los reintentos de un pago atrasado usen la tarjeta nueva.
+func syncSubscriptionsDefaultPM(userID uint, agentSubID, pmID string) {
+	ids := []string{}
+	if agentSubID != "" {
+		ids = append(ids, agentSubID)
+	}
+	var project models.ClientProject
+	if config.DB.Where("user_id = ?", userID).First(&project).Error == nil &&
+		project.StripeSubscriptionID != "" && project.SubscriptionStatus != models.SoftwareSubCanceled {
+		ids = append(ids, project.StripeSubscriptionID)
+	}
+	for _, id := range ids {
+		if _, err := subscription.Update(id, &stripe_lib.SubscriptionParams{
+			DefaultPaymentMethod: stripe_lib.String(pmID),
+		}); err != nil {
+			log.Printf("⚠️  [User %d] No se pudo poner la tarjeta en la suscripción %s: %v", userID, id, err)
+		}
+	}
 }
 
 func padMonth(m int) string {
