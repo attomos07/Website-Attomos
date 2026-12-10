@@ -12,7 +12,10 @@
 
 body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #ffffff;
+    background:
+        radial-gradient(900px 500px at 0% 0%, rgba(6, 182, 212, 0.07), transparent 60%),
+        radial-gradient(900px 500px at 100% 100%, rgba(6, 182, 212, 0.06), transparent 60%),
+        #f8fafc;
     min-height: 100vh;
     padding: 2rem 0;
 }
@@ -42,108 +45,28 @@ body {
     padding: 1rem 0;
 }
 
-.logo-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+/* Logo de Attomos (el mismo del navbar) */
+.checkout-header {
     position: relative;
-    font-family: 'museo-sans-rounded', 'Inter', sans-serif;
-    font-size: 2.5em;
-    color: #06b6d4;
-    height: 4em;
+    min-height: 82px;
+    margin-top: -1rem;
+    margin-bottom: 0.5rem;
 }
 
-.logo-container h1 {
-    letter-spacing: 0.2em;
-    font-weight: 300;
-    margin: 0;
-    display: flex;
-    align-items: center;
-}
-
-.logo-container h1 span[class*='char'] {
-    display: inline-block;
-}
-
-.logo-container h1 .char1 {
-    transform: scale(1.2, 1);
-}
-
-/* Slot inline donde vive el átomo — ocupa el lugar de la "O" entre ATT y MOS */
-.logo-container h1 .atom-slot {
-    position: relative;
+.checkout-logo {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.05em;   /* ancho reservado para la "O" (ajustable) */
-    height: 1em;
-    vertical-align: baseline;
-    overflow: visible;
+    transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.hide {
-    visibility: hidden;
-    position: absolute;
-    left: -9999px;
-    display: none;
+.checkout-logo:hover {
+    transform: scale(1.05);
 }
 
-
-#svg {
-    height: 4.4em;
-    width: 3.5em;
-    transform: scale(0.93);
-    overflow: visible;
-    pointer-events: none;
-    flex-shrink: 0;
-}
-
-path#ring,
-circle#base {
-    stroke: #06b6d4;
-    stroke-width: 4px;
-    fill: none;
-}
-
-circle#base {
-    stroke-width: 5px;
-}
-
-#second,
-#third {
-    stroke: #06b6d4;
-    stroke-width: 4px;
-    fill: none;
-}
-
-#second {
-    transform: translateX(-73px) translateY(150px) rotate(-65deg);
-}
-
-#third {
-    transform: translateX(19px) translateY(276px) rotate(-125deg);
-}
-
-#ring,
-#second,
-#third {
-    stroke-dasharray: 280;
-}
-
-.animate {
-    animation: dash 4s linear infinite;
-}
-
-@keyframes dash {
-    from {
-        stroke-dashoffset: 0;
-    }
-    50% {
-        stroke-dasharray: 0;
-    }
-    to {
-        stroke-dashoffset: 560;
-    }
+.checkout-logo img {
+    height: 130px;
+    width: auto;
+    display: block;
+    filter: drop-shadow(0 2px 4px rgba(6, 182, 212, 0.1));
 }
 
 /* ============================================
@@ -975,8 +898,8 @@ circle#base {
         padding: 1rem 0;
     }
 
-    .logo-container {
-        font-size: 1.5em;
+    .checkout-logo img {
+        height: 100px;
     }
 
     .checkout-container {
@@ -1008,8 +931,18 @@ circle#base {
 }
 
 @media (max-width: 480px) {
-    .logo-container {
-        font-size: 1.2em;
+    .checkout-header {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .cancel-link-top {
+        position: static;
+        align-self: flex-start;
+    }
+
+    .checkout-logo img {
+        height: 84px;
     }
 
     .payment-header {
@@ -2183,3 +2116,12 @@ textarea.form-input {
     animation: none;
   }
 }
+/* Una fila con un solo campo (p. ej. Nombre completo) ocupa todo el ancho */
+.form-row > .form-group:only-child {
+    grid-column: 1 / -1;
+}
+
+/* Cupón: el botón no se sale de la tarjeta */
+.coupon-input-row { min-width: 0; }
+.coupon-input { min-width: 0; width: 100%; }
+.btn-coupon { flex-shrink: 0; }

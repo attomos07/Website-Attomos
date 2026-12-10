@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Checkout - Attomos</title>.css
+    <title>Checkout - Attomos</title>
 
         <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="/static/images/attomos-favicon.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/images/attomos-favicon.png">
 
     <link href="https://cdn.lineicons.com/4.0/lineicons.css" rel="stylesheet" />
-    <link rel="stylesheet" href="/static/css/client/checkout.css?v=2">
+    <link rel="stylesheet" href="/static/css/client/checkout.css?v=3">
     <script src="https://js.stripe.com/v3/"></script>
     <script src="/static/js/translations.js"></script>
 </head>
@@ -25,15 +25,9 @@
                     <i class="lni lni-arrow-left"></i>
                     <span data-translate="checkout_back_to_plans">Volver a Planes</span>
                 </a>
-                <div class="logo-container">
-                    <h1>ATTMOS</h1>
-                    <svg id="svg">
-                        <circle id="base" />
-                        <path id="ring" />
-                        <path id="second" />
-                        <path id="third" />
-                    </svg>
-                </div>
+                <a href="/" class="checkout-logo" aria-label="Attomos">
+                    <img src="/static/images/attomos-logo.webp" alt="Attomos">
+                </a>
             </header>
 
             <div class="payment-header">
@@ -482,6 +476,6 @@
 
     <script src="https://js.stripe.com/v3/"></script>
     <script src="/static/js/client/sidebar.js"></script>
-    <script src="/static/js/client/checkout.js?v=2"></script>
+    <script src="/static/js/client/checkout.js?v=3"></script>
 </body>
 </html>

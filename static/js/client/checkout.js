@@ -165,7 +165,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Plan por giro ("v-optica"): su precio sale de /admin/plans
     await loadVerticalPlanIfNeeded();
     
-    initLogoAnimation();
     initPaymentMethodToggle();
     initCountryDropdown();
     initStripeElements();
@@ -226,6 +225,8 @@ async function loadVerticalPlanIfNeeded() {
         }
         if (!plansData) plansData = getFallbackPlansData();
         plansData = plansData.filter(p => p.id !== plan.id).concat(plan);
+        // "Volver" regresa a los planes por giro del index, no a los del agente
+        document.querySelectorAll('.cancel-link-top, .cancel-link').forEach((a) => { a.href = '/#planes-giro'; });
         console.log('✅ Plan por giro cargado:', plan);
     } catch (error) {
         console.error('❌ Error cargando el plan por giro:', error);
@@ -292,82 +293,6 @@ async function loadStripePublicKey() {
         console.error('❌ Error:', error);
         iosAlert(t('checkout_err_connection', 'Error de conexión. Por favor recarga la página.'));
     }
-}
-
-// ============================================
-// LOGO ANIMATION - ATTMOS
-// ============================================
-
-function initLogoAnimation() {
-    const lettering = function(el, optionalArg) {
-        const text = el.innerHTML;
-        const arg = optionalArg || "char";
-        const size = window.getComputedStyle(el).getPropertyValue("font-size").substring(0, 2);
-        
-        if (el.classList.contains('fallback')) return;
-        
-        if (el.parentNode.getAttribute('aria-hidden') === null) {
-            const clone = el.cloneNode(true);
-            clone.classList.add('fallback');
-            el.setAttribute('aria-hidden', 'true');
-            clone.classList.add('hide');
-            el.parentNode.insertBefore(clone, el.nextSibling);
-        }
-        
-        el.innerHTML = "";
-        
-        if (arg === "char") {
-            for (let i = 0; i < text.length; i++) {
-                const span = document.createElement("span");
-                span.innerHTML = text[i];
-                if (text[i] == " ") {
-                    span.style.margin = "0 " + (size / 10) + "px";
-                }
-                span.classList.add("char" + (i + 1));
-                el.appendChild(span);
-            }
-        }
-    };
-
-    const h1 = document.querySelector(".logo-container h1");
-    if (h1) {
-        lettering(h1);
-
-        // Insertar el átomo (SVG) en el flujo de letras, como la "O" de ATT(O)MOS:
-        // va entre char3 (segunda T) y char4 (M), dentro de un slot inline.
-        const svgEl = document.getElementById('svg');
-        const char3 = h1.querySelector('.char3');
-        if (svgEl && char3) {
-            const slot = document.createElement('span');
-            slot.className = 'atom-slot';
-            char3.after(slot);
-            slot.appendChild(svgEl);
-        }
-    }
-
-    const ring = document.querySelector("path#ring");
-    const path = "M45,145 c-50,-10 -60,-40 10,-35 c95,8 150,50 51,46";
-    const base = document.querySelector('circle#base');
-    const second = document.querySelector('path#second');
-    const third = document.querySelector('path#third');
-
-    if (base) {
-        base.setAttribute('cx', 80);
-        base.setAttribute('cy', 135);
-        base.setAttribute('r', 35);
-    }
-
-    if (ring) ring.setAttribute('d', path);
-    if (second) second.setAttribute('d', path);
-    if (third) third.setAttribute('d', path);
-
-    const animate = function() {
-        if (ring) ring.classList.add('animate');
-        if (second) second.classList.add('animate');
-        if (third) third.classList.add('animate');
-    };
-
-    setTimeout(animate, 100);
 }
 
 // ============================================
