@@ -14,7 +14,7 @@
     const NEW_PLAN = {
         id: 0, slug: '', giro: '', name: '', description: '', features: '', badge: '',
         previewVideoUrl: '', active: false, sortOrder: 0,
-        priceMode: 'auto', softwareMxn: 300, priceMxn: 0, roundTo9: true,
+        priceMode: 'auto', softwareMxn: 300, priceMxn: 0, roundTo9: false,
         railwayUsd: 5, bucketGb: 1, bucketUsdPerGb: 0.015, storagePriceUsdPerGb: 0.02, otherCostsMxn: 0, exchangeRate: 20,
         marginPct: 40, feeMxn: 40, stripePct: 3.6, stripeFixedMxn: 3, stripeIvaPct: 16,
     };
@@ -28,7 +28,7 @@
         fMargin: 'marginPct', fFee: 'feeMxn',
         fStripePct: 'stripePct', fStripeFixed: 'stripeFixedMxn', fIva: 'stripeIvaPct',
     };
-    const BOOL_FIELDS = { fActive: 'active', fRound: 'roundTo9' };
+    const BOOL_FIELDS = { fActive: 'active' };
 
     let plans = [];      // planes guardados
     let current = null;  // copia en edición
@@ -47,22 +47,13 @@
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     // ── Cálculo ─────────────────────────────────────────
-    function roundUpTo9(x) {
-        if (x <= 0) return 0;
-        const n = Math.ceil(x);
-        let r = Math.floor(n / 10) * 10 + 9;
-        if (r < n) r += 10;
-        return r;
-    }
-
     function calc(p, railwayUsd = p.railwayUsd) {
         const tc = p.exchangeRate || 0;
         const c = {};
         c.railwayMxn = railwayUsd * tc;
         c.railwayMarginMxn = c.railwayMxn * p.marginPct / 100;
         c.hostingMxn = c.railwayMxn + c.railwayMarginMxn + p.feeMxn;
-        c.rawAutoMxn = p.softwareMxn + c.hostingMxn;
-        c.autoPriceMxn = p.roundTo9 ? roundUpTo9(c.rawAutoMxn) : c.rawAutoMxn;
+        c.autoPriceMxn = Math.round((p.softwareMxn + c.hostingMxn) * 100) / 100; // exacto, sin redondeos
         c.priceMxn = p.priceMode === 'manual' ? p.priceMxn : c.autoPriceMxn;
         c.storageChargeMxn = p.bucketGb * p.storagePriceUsdPerGb * tc;
         c.bucketCostMxn = p.bucketGb * p.bucketUsdPerGb * tc;
@@ -72,6 +63,29 @@
         c.netMxn = c.chargeMxn - c.totalCostMxn;
         c.netPct = c.chargeMxn > 0 ? c.netMxn / c.chargeMxn * 100 : 0;
         return c;
+    }
+
+    // ── "?" del desglose: de dónde sale cada número ─────
+    function renderHelp(p, c, manual) {
+        const tc = p.exchangeRate || 0;
+        const step = (title, formula, result) =>
+            `<li><b>${esc(title)}</b><span class="f">${formula}</span><span class="r">= ${result}</span></li>`;
+        const incl = p.railwayUsd || 0;
+        const extra10 = Math.max(0, 10 - incl) * tc * (1 + p.marginPct / 100);
+        $('calcHelp').innerHTML = `
+            <ol class="vpa-help-steps">
+              ${step('Railway en pesos', `$${fmtNum(p.railwayUsd)} USD × $${fmtNum(tc)} de tipo de cambio`, fmt(c.railwayMxn))}
+              ${step('Tu margen', `${fmt(c.railwayMxn)} × ${fmtNum(p.marginPct, 1)}%`, fmt(c.railwayMarginMxn))}
+              ${manual
+                ? step('Precio del plan', 'precio manual', fmt(c.priceMxn))
+                : step('Precio del plan', `software ${fmt(p.softwareMxn)} + Railway ${fmt(c.railwayMxn)} + margen ${fmt(c.railwayMarginMxn)} + fee ${fmt(p.feeMxn)}`, fmt(c.priceMxn))}
+              ${step('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.storagePriceUsdPerGb, 3)} USD × $${fmtNum(tc)}`, fmt(c.storageChargeMxn))}
+              ${step('El cliente paga', `${fmt(c.priceMxn)} + ${fmt(c.storageChargeMxn)}`, fmt(c.chargeMxn))}
+              ${step('Comisión de Stripe', `(${fmt(c.chargeMxn)} × ${fmtNum(p.stripePct)}% + ${fmt(p.stripeFixedMxn)}) × ${fmtNum(1 + p.stripeIvaPct / 100, 2)} de IVA`, fmt(c.stripeMxn))}
+              ${step('Railway te cobra el bucket', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.bucketUsdPerGb, 3)} USD × $${fmtNum(tc)}`, fmt(c.bucketCostMxn))}
+              ${step('Te queda', `${fmt(c.chargeMxn)} − Stripe ${fmt(c.stripeMxn)} − Railway ${fmt(c.railwayMxn)} − bucket ${fmt(c.bucketCostMxn)}`, `${fmt(c.netMxn)} (${fmtPct(c.netPct)})`)}
+            </ol>
+            <p class="vpa-help-note"><b>Si un mes consume más:</b> el plan incluye $${fmtNum(incl)} USD de Railway. Lo que pase se cobra en la siguiente factura con tu margen: (consumo − $${fmtNum(incl)}) × $${fmtNum(tc)} × ${fmtNum(1 + p.marginPct / 100, 2)}. Por ejemplo, si consume $10 USD se suman ${fmt(extra10)}. El almacenamiento se cobra con los GB reales de ese mes.</p>`;
     }
 
     // ── YouTube ─────────────────────────────────────────
@@ -354,7 +368,6 @@
 
         document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === p.priceMode));
         $('manualField').hidden = !manual;
-        $('roundField').hidden = manual;
         $('priceResult').textContent = fmtPrice(c.priceMxn);
         $('priceResultLbl').innerHTML = manual
             ? `Precio en el index<small>sugerido automático: ${esc(fmtPrice(c.autoPriceMxn))}</small>`
@@ -387,7 +400,6 @@
             const parts = [`software ${fmtPrice(p.softwareMxn)}`, `Railway ${fmtPrice(c.railwayMxn)}`];
             if (c.railwayMarginMxn) parts.push(`margen ${fmtPrice(c.railwayMarginMxn)}`);
             if (p.feeMxn) parts.push(`fee ${fmtPrice(p.feeMxn)}`);
-            if (p.roundTo9 && c.autoPriceMxn !== c.rawAutoMxn) parts.push(`redondeo ${fmtPrice(c.autoPriceMxn - c.rawAutoMxn)}`);
             priceSub = parts.join(' + ');
         }
 
@@ -403,6 +415,7 @@
 
         row('Te queda', `${fmtPct(c.netPct)} de lo que paga el cliente`, fmt(c.netMxn), `total net ${c.netMxn < 0 ? 'neg' : ''}`);
         $('breakdownBody').innerHTML = rows.join('');
+        renderHelp(p, c, manual);
 
         // Escenarios
         const list = [...new Set([...SCENARIOS_USD, p.railwayUsd])].sort((a, b) => a - b);
@@ -544,6 +557,11 @@
         });
 
         $('saveBtn').addEventListener('click', save);
+        $('calcHelpBtn').addEventListener('click', () => {
+            const box = $('calcHelp');
+            box.hidden = !box.hidden;
+            $('calcHelpBtn').setAttribute('aria-expanded', String(!box.hidden));
+        });
         $('deleteBtn').addEventListener('click', remove);
 
         initFeaturesEditor();

@@ -39,9 +39,9 @@ type VerticalPlan struct {
 
 	// ── Precio ───────────────────────────────────────────
 	PriceMode   string  `gorm:"size:10;default:auto" json:"priceMode"`
-	SoftwareMXN float64 `json:"softwareMxn"` // suscripción de Attomos (lo que cobras por el software)
-	PriceMXN    float64 `json:"priceMxn"`    // precio manual
-	RoundTo9    bool    `gorm:"default:true" json:"roundTo9"`
+	SoftwareMXN float64 `json:"softwareMxn"`                   // suscripción de Attomos (lo que cobras por el software)
+	PriceMXN    float64 `json:"priceMxn"`                      // precio manual
+	RoundTo9    bool    `gorm:"default:false" json:"roundTo9"` // ya no se usa: el precio es exacto
 
 	// ── Costos (los pagas tú) ────────────────────────────
 	RailwayUSD     float64 `json:"railwayUsd"`     // consumo de Railway del cliente al mes
@@ -180,10 +180,8 @@ func (p VerticalPlan) CalcWithRailway(railwayUSD float64) VerticalPlanCalc {
 	c.RailwayMarginMXN = c.RailwayMXN * p.MarginPct / 100
 	c.HostingMXN = c.RailwayMXN + c.RailwayMarginMXN + p.FeeMXN
 
-	c.AutoPriceMXN = p.SoftwareMXN + c.HostingMXN
-	if p.RoundTo9 {
-		c.AutoPriceMXN = RoundUpTo9(c.AutoPriceMXN)
-	}
+	// Precio exacto (sin redondeos), a centavos.
+	c.AutoPriceMXN = math.Round((p.SoftwareMXN+c.HostingMXN)*100) / 100
 	if p.PriceMode == "manual" {
 		c.PriceMXN = p.PriceMXN
 	} else {
@@ -229,20 +227,6 @@ func (p VerticalPlan) UsageExtras(railwayUSD, bucketGB float64) UsageExtras {
 }
 
 func roundCents(v float64) float64 { return math.Round(v*100) / 100 }
-
-// RoundUpTo9 sube el precio al siguiente número que termina en 9
-// (480.42 → 489, 489 → 489, 490 → 499).
-func RoundUpTo9(x float64) float64 {
-	if x <= 0 {
-		return 0
-	}
-	n := math.Ceil(x)
-	r := math.Floor(n/10)*10 + 9
-	if r < n {
-		r += 10
-	}
-	return r
-}
 
 // ── Textos del plan de ópticas ──────────────────────────
 
@@ -334,7 +318,7 @@ func DefaultOpticaPlan() VerticalPlan {
 		Active:               true,
 		PriceMode:            "auto",
 		SoftwareMXN:          300,
-		RoundTo9:             true,
+		RoundTo9:             false,
 		RailwayUSD:           5,
 		BucketGB:             1,
 		BucketUSDPerGB:       0.015,

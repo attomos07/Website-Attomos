@@ -255,7 +255,7 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 	p.PriceMode = in.PriceMode
 	p.SoftwareMXN = in.SoftwareMXN
 	p.PriceMXN = in.PriceMXN
-	p.RoundTo9 = in.RoundTo9
+	p.RoundTo9 = false // el precio automático es exacto
 	p.RailwayUSD = in.RailwayUSD
 	p.BucketGB = in.BucketGB
 	p.BucketUSDPerGB = in.BucketUSDPerGB

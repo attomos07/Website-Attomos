@@ -85,13 +85,6 @@
                   <span class="vpa-affix"><b>$</b><input type="number" id="fPrice" min="0" step="0.01"></span>
                   <em class="vpa-hint">El cliente paga esto sin importar el consumo.</em>
                 </label>
-                <div class="staff-field" id="roundField">
-                  <span>&nbsp;</span>
-                  <label class="vpa-switch-row">
-                    <span>Redondear a 9 <em>480 → 489</em></span>
-                    <span class="vpa-switch"><input type="checkbox" id="fRound"><i></i></span>
-                  </label>
-                </div>
               </div>
               <div class="vpa-price-result">
                 <span id="priceResultLbl">Precio en el index<small>software + Railway con margen y fee</small></span>
@@ -263,9 +256,12 @@
         <div class="vpa-col vpa-col-sticky">
           <section class="admin-panel vpa-panel">
             <div class="vpa-panel-head">
-              <h2>Desglose del cobro</h2>
+              <h2>Desglose del cobro
+                <button type="button" class="vpa-help-btn" id="calcHelpBtn" aria-expanded="false" aria-controls="calcHelp" title="¿Cómo se calcula?">?</button>
+              </h2>
               <p>Un cliente, un mes</p>
             </div>
+            <div class="vpa-help" id="calcHelp" hidden></div>
             <div class="vpa-table-wrap">
               <table class="vpa-table vpa-breakdown">
                 <thead><tr><th>Concepto</th><th class="num">MXN</th></tr></thead>
@@ -320,7 +316,7 @@
 <div class="vpa-toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/js/client/sidebar.js"></script>
-<script src="/static/js/admin/admin-plans.js?v=3"></script>
+<script src="/static/js/admin/admin-plans.js?v=4"></script>
 <script src="/static/js/client/ios27-panel.js?v=4"></script>
 </body>
 </html>
