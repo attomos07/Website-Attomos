@@ -75,7 +75,7 @@
                 <button type="button" data-mode="manual">Manual</button>
               </div>
               <div class="vpa-grid">
-                <label class="staff-field">
+                <label class="staff-field" id="softwareField">
                   <span>Software Attomos</span>
                   <span class="vpa-affix"><b>$</b><input type="number" id="fSoftware" min="0" step="0.01"></span>
                   <em class="vpa-hint">Tu suscripción, sin hosting.</em>
@@ -83,7 +83,7 @@
                 <label class="staff-field" id="manualField">
                   <span>Precio manual</span>
                   <span class="vpa-affix"><b>$</b><input type="number" id="fPrice" min="0" step="0.01"></span>
-                  <em class="vpa-hint">El cliente paga esto sin importar el consumo.</em>
+                  <em class="vpa-hint">Ya incluye el hosting de Railway. Si gasta más, se cobra aparte.</em>
                 </label>
               </div>
               <div class="vpa-price-result">
@@ -121,9 +121,9 @@
               <h3 class="vpa-subtitle">Railway <small>en USD con tu tarjeta</small></h3>
               <div class="vpa-grid">
                 <label class="staff-field">
-                  <span>Hosting al mes</span>
+                  <span>Hosting incluido al mes</span>
                   <span class="vpa-affix is-suffix"><input type="number" id="fRailway" min="0" step="0.01"><b>USD</b></span>
-                  <em class="vpa-hint">Consumo del proyecto del cliente.</em>
+                  <em class="vpa-hint">Va dentro del precio. Lo que pase se cobra aparte con tu margen.</em>
                 </label>
                 <label class="staff-field">
                   <span>Tipo de cambio</span>
@@ -164,7 +164,7 @@
                 <label class="staff-field">
                   <span>Fee fijo</span>
                   <span class="vpa-affix"><b>$</b><input type="number" id="fFee" min="0" step="0.01"></span>
-                  <em class="vpa-hint">MXN al mes, va en el precio.</em>
+                  <em class="vpa-hint" id="feeHint">MXN al mes, va en el precio.</em>
                 </label>
               </div>
             </div>
@@ -273,16 +273,16 @@
           <section class="admin-panel vpa-panel">
             <div class="vpa-panel-head">
               <h2>Escenarios de consumo</h2>
-              <p>Si el cliente gasta más o menos en Railway</p>
+              <p>Cobro real del mes según lo que gaste en Railway</p>
             </div>
             <div class="vpa-table-wrap">
               <table class="vpa-table vpa-scenarios">
                 <thead>
                   <tr>
-                    <th>Railway</th>
-                    <th class="num">Railway MXN</th>
+                    <th>Consumo</th>
+                    <th class="num">Cobro extra</th>
                     <th class="num">Cliente paga</th>
-                    <th class="num">Stripe y bucket</th>
+                    <th class="num">Tus costos</th>
                     <th class="num">Te queda</th>
                     <th class="num">Margen</th>
                   </tr>
@@ -316,7 +316,7 @@
 <div class="vpa-toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/js/client/sidebar.js"></script>
-<script src="/static/js/admin/admin-plans.js?v=4"></script>
+<script src="/static/js/admin/admin-plans.js?v=5"></script>
 <script src="/static/js/client/ios27-panel.js?v=4"></script>
 </body>
 </html>

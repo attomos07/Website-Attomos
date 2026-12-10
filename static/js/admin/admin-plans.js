@@ -8,7 +8,7 @@
 
 (function () {
     const API = '/admin/api/vertical-plans';
-    const SCENARIOS_USD = [2, 5, 10, 20];
+    const SCENARIOS_USD = [5, 7.5, 10, 20];
 
     // Valores de un plan nuevo (mismos que el plan de ópticas inicial).
     const NEW_PLAN = {
@@ -71,13 +71,14 @@
         const step = (title, formula, result) =>
             `<li><b>${esc(title)}</b><span class="f">${formula}</span><span class="r">= ${result}</span></li>`;
         const incl = p.railwayUsd || 0;
-        const extra10 = Math.max(0, 10 - incl) * tc * (1 + p.marginPct / 100);
+        const exUsd = incl + 5;
+        const extraEx = 5 * tc * (1 + p.marginPct / 100);
         $('calcHelp').innerHTML = `
             <ol class="vpa-help-steps">
               ${step('Railway en pesos', `$${fmtNum(p.railwayUsd)} USD × $${fmtNum(tc)} de tipo de cambio`, fmt(c.railwayMxn))}
-              ${step('Tu margen', `${fmt(c.railwayMxn)} × ${fmtNum(p.marginPct, 1)}%`, fmt(c.railwayMarginMxn))}
+              ${manual ? '' : step('Tu margen', `${fmt(c.railwayMxn)} × ${fmtNum(p.marginPct, 1)}%`, fmt(c.railwayMarginMxn))}
               ${manual
-                ? step('Precio del plan', 'precio manual', fmt(c.priceMxn))
+                ? step('Precio del plan', `el que escribiste; ya incluye los $${fmtNum(p.railwayUsd)} USD de Railway`, fmt(c.priceMxn))
                 : step('Precio del plan', `software ${fmt(p.softwareMxn)} + Railway ${fmt(c.railwayMxn)} + margen ${fmt(c.railwayMarginMxn)} + fee ${fmt(p.feeMxn)}`, fmt(c.priceMxn))}
               ${step('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.storagePriceUsdPerGb, 3)} USD × $${fmtNum(tc)}`, fmt(c.storageChargeMxn))}
               ${step('El cliente paga', `${fmt(c.priceMxn)} + ${fmt(c.storageChargeMxn)}`, fmt(c.chargeMxn))}
@@ -85,7 +86,24 @@
               ${step('Railway te cobra el bucket', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.bucketUsdPerGb, 3)} USD × $${fmtNum(tc)}`, fmt(c.bucketCostMxn))}
               ${step('Te queda', `${fmt(c.chargeMxn)} − Stripe ${fmt(c.stripeMxn)} − Railway ${fmt(c.railwayMxn)} − bucket ${fmt(c.bucketCostMxn)}`, `${fmt(c.netMxn)} (${fmtPct(c.netPct)})`)}
             </ol>
-            <p class="vpa-help-note"><b>Si un mes consume más:</b> el plan incluye $${fmtNum(incl)} USD de Railway. Lo que pase se cobra en la siguiente factura con tu margen: (consumo − $${fmtNum(incl)}) × $${fmtNum(tc)} × ${fmtNum(1 + p.marginPct / 100, 2)}. Por ejemplo, si consume $10 USD se suman ${fmt(extra10)}. El almacenamiento se cobra con los GB reales de ese mes.</p>`;
+            <p class="vpa-help-note"><b>Si un mes consume más:</b> el plan incluye $${fmtNum(incl)} USD de Railway. El precio no cambia; lo que pase se suma en la siguiente factura con tu margen: (consumo − $${fmtNum(incl)}) × $${fmtNum(tc)} × ${fmtNum(1 + p.marginPct / 100, 2)}. Por ejemplo, si consume $${fmtNum(exUsd)} USD paga ${fmt(c.priceMxn)} + ${fmt(extraEx)}. Mira la tabla de escenarios. El almacenamiento se cobra con los GB reales de ese mes.</p>`;
+    }
+
+    // Cobro real de un mes: el precio del plan no cambia (ya incluye
+    // p.railwayUsd de Railway); si el cliente gasta más, el excedente se
+    // cobra aparte con tu margen. Igual que UsageExtras() en el backend.
+    function monthly(p, usd) {
+        const tc = p.exchangeRate || 0;
+        const base = calc(p);
+        const m = {};
+        m.excessUsd = Math.max(0, usd - p.railwayUsd);
+        m.extraMxn = m.excessUsd * tc * (1 + p.marginPct / 100);
+        m.chargeMxn = base.priceMxn + m.extraMxn + base.storageChargeMxn;
+        m.stripeMxn = m.chargeMxn > 0 ? (m.chargeMxn * p.stripePct / 100 + p.stripeFixedMxn) * (1 + p.stripeIvaPct / 100) : 0;
+        m.costMxn = usd * tc + base.bucketCostMxn + m.stripeMxn;
+        m.netMxn = m.chargeMxn - m.costMxn;
+        m.netPct = m.chargeMxn > 0 ? m.netMxn / m.chargeMxn * 100 : 0;
+        return m;
     }
 
     // ── YouTube ─────────────────────────────────────────
@@ -368,10 +386,12 @@
 
         document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === p.priceMode));
         $('manualField').hidden = !manual;
+        $('softwareField').hidden = manual; // en manual solo cuenta el precio que escribes
+        $('feeHint').textContent = manual ? 'Solo en automático; en manual ya va en tu precio.' : 'MXN al mes, va en el precio.';
         $('priceResult').textContent = fmtPrice(c.priceMxn);
         $('priceResultLbl').innerHTML = manual
-            ? `Precio en el index<small>sugerido automático: ${esc(fmtPrice(c.autoPriceMxn))}</small>`
-            : 'Precio en el index<small>software + Railway con margen y fee</small>';
+            ? `Precio en el index<small>incluye $${esc(fmtNum(p.railwayUsd))} USD de Railway al mes</small>`
+            : `Precio en el index<small>software + $${esc(fmtNum(p.railwayUsd))} USD de Railway con margen y fee</small>`;
 
         // Almacenamiento: lo que cobras por GB y lo que ganas
         const tc = p.exchangeRate || 0;
@@ -395,7 +415,7 @@
             rows.push(`<tr class="${cls}"><td>${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</td><td class="num">${value}</td></tr>`);
 
         // Cómo se arma el precio, en una línea
-        let priceSub = 'precio manual';
+        let priceSub = `precio manual, incluye $${fmtNum(p.railwayUsd)} USD de Railway`;
         if (!manual) {
             const parts = [`software ${fmtPrice(p.softwareMxn)}`, `Railway ${fmtPrice(c.railwayMxn)}`];
             if (c.railwayMarginMxn) parts.push(`margen ${fmtPrice(c.railwayMarginMxn)}`);
@@ -418,16 +438,16 @@
         renderHelp(p, c, manual);
 
         // Escenarios
-        const list = [...new Set([...SCENARIOS_USD, p.railwayUsd])].sort((a, b) => a - b);
+        const list = [...new Set([p.railwayUsd, ...SCENARIOS_USD.filter((u) => u > p.railwayUsd)])].sort((a, b) => a - b).slice(0, 4);
         $('scenariosBody').innerHTML = list.map((usd) => {
-            const s = calc(p, usd);
+            const s = monthly(p, usd);
             const isCurrent = usd === p.railwayUsd;
             const cls = s.netMxn < 0 ? 'neg' : 'pos';
             return `<tr class="${isCurrent ? 'current' : ''}">
-                <td>$${fmtNum(usd)} USD${isCurrent ? '<span class="vpa-pill">actual</span>' : ''}</td>
-                <td class="num">${fmt(s.railwayMxn)}</td>
+                <td>$${fmtNum(usd)} USD${isCurrent ? '<span class="vpa-pill">incluido</span>' : ''}</td>
+                <td class="num">${s.extraMxn ? `+${fmt(s.extraMxn)}` : '—'}${s.excessUsd ? `<span class="sub">$${fmtNum(s.excessUsd)} USD + ${fmtNum(p.marginPct, 1)}%</span>` : ''}</td>
                 <td class="num">${fmt(s.chargeMxn)}</td>
-                <td class="num">${fmt(s.stripeMxn + s.bucketCostMxn)}</td>
+                <td class="num">${fmt(s.costMxn)}</td>
                 <td class="num ${cls}">${fmt(s.netMxn)}</td>
                 <td class="num ${cls}">${fmtPct(s.netPct)}</td>
             </tr>`;
