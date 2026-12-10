@@ -70,25 +70,16 @@
               <p>MXN al mes</p>
             </div>
             <div class="vpa-panel-body">
-              <div class="inv-chips vpa-mode" id="modeSeg">
-                <button type="button" data-mode="auto">Automático</button>
-                <button type="button" data-mode="manual">Manual</button>
-              </div>
               <div class="vpa-grid">
-                <label class="staff-field" id="softwareField">
-                  <span>Software Attomos</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fSoftware" min="0" step="0.01"></span>
-                  <em class="vpa-hint">Tu suscripción, sin hosting.</em>
-                </label>
-                <label class="staff-field" id="manualField">
-                  <span>Precio manual</span>
+                <label class="staff-field vpa-full">
+                  <span>Precio del plan</span>
                   <span class="vpa-affix"><b>$</b><input type="number" id="fPrice" min="0" step="0.01"></span>
-                  <em class="vpa-hint">Ya incluye el hosting de Railway. Si gasta más, se cobra aparte.</em>
+                  <em class="vpa-hint" id="priceHint">Es el que se ve en el index.</em>
                 </label>
               </div>
-              <div class="vpa-price-result">
-                <span id="priceResultLbl">Precio en el index<small>software + Railway con margen y fee</small></span>
-                <strong id="priceResult">—</strong>
+              <div class="vpa-price-result" id="breakEvenBox">
+                <span id="breakEvenLbl">Mínimo para no perder<small>cubre Railway, bucket y Stripe</small></span>
+                <strong id="breakEven">—</strong>
               </div>
             </div>
           </section>
@@ -156,15 +147,10 @@
                   <span class="vpa-affix is-suffix"><input type="number" id="fStoragePrice" min="0" step="0.001"><b>USD/GB</b></span>
                   <em class="vpa-hint" id="storageHint">Se cobra aparte, por GB usado.</em>
                 </label>
-                <label class="staff-field">
-                  <span>Margen sobre Railway</span>
+                <label class="staff-field vpa-full">
+                  <span>Margen sobre el consumo extra</span>
                   <span class="vpa-affix is-suffix"><input type="number" id="fMargin" min="0" step="0.1"><b>%</b></span>
                   <em class="vpa-hint" id="marginHint">Sobre el hosting.</em>
-                </label>
-                <label class="staff-field">
-                  <span>Fee fijo</span>
-                  <span class="vpa-affix"><b>$</b><input type="number" id="fFee" min="0" step="0.01"></span>
-                  <em class="vpa-hint" id="feeHint">MXN al mes, va en el precio.</em>
                 </label>
               </div>
             </div>
@@ -316,7 +302,7 @@
 <div class="vpa-toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/js/client/sidebar.js"></script>
-<script src="/static/js/admin/admin-plans.js?v=5"></script>
+<script src="/static/js/admin/admin-plans.js?v=6"></script>
 <script src="/static/js/client/ios27-panel.js?v=4"></script>
 </body>
 </html>

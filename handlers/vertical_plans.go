@@ -45,9 +45,11 @@ func EnsureVerticalPlanSeed() {
 		return
 	}
 	for i := range plans {
-		if plans[i].UpgradeOpticaTexts() {
+		texts := plans[i].UpgradeOpticaTexts()
+		price := plans[i].FixPriceMode() // ya no hay modo automático: queda su precio de hoy
+		if texts || price {
 			if err := config.DB.Save(&plans[i]).Error; err == nil {
-				log.Printf("✅ Planes por giro: textos de %q actualizados", plans[i].Slug)
+				log.Printf("✅ Planes por giro: %q actualizado (precio $%.2f)", plans[i].Slug, plans[i].PriceMXN)
 			}
 		}
 	}
@@ -213,9 +215,7 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Ya existe un plan con ese giro."})
 		return
 	}
-	if in.PriceMode != "manual" {
-		in.PriceMode = "auto"
-	}
+	in.PriceMode = "manual" // el precio del plan siempre lo escribe el admin
 	if v := strings.TrimSpace(in.PreviewVideoURL); v != "" && models.YouTubeID(v) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "La liga del video no es de YouTube o no se reconoce."})
 		return
@@ -224,8 +224,8 @@ func AdminSaveVerticalPlan(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "El tipo de cambio debe ser mayor a 0."})
 		return
 	}
-	if in.PriceMode == "manual" && in.PriceMXN <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Escribe el precio manual."})
+	if in.PriceMXN <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Escribe el precio del plan."})
 		return
 	}
 	for _, v := range []float64{in.SoftwareMXN, in.PriceMXN, in.RailwayUSD, in.BucketGB, in.BucketUSDPerGB,

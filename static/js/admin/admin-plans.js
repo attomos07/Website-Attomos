@@ -14,18 +14,18 @@
     const NEW_PLAN = {
         id: 0, slug: '', giro: '', name: '', description: '', features: '', badge: '',
         previewVideoUrl: '', active: false, sortOrder: 0,
-        priceMode: 'auto', softwareMxn: 300, priceMxn: 0, roundTo9: false,
+        priceMode: 'manual', softwareMxn: 0, priceMxn: 325, roundTo9: false,
         railwayUsd: 5, bucketGb: 1, bucketUsdPerGb: 0.015, storagePriceUsdPerGb: 0.02, otherCostsMxn: 0, exchangeRate: 20,
-        marginPct: 40, feeMxn: 40, stripePct: 3.6, stripeFixedMxn: 3, stripeIvaPct: 16,
+        marginPct: 10, feeMxn: 0, stripePct: 3.6, stripeFixedMxn: 3, stripeIvaPct: 16,
     };
 
     // Campo del formulario → propiedad del plan.
     const TEXT_FIELDS = { fGiro: 'giro', fSlug: 'slug', fName: 'name', fBadge: 'badge', fVideo: 'previewVideoUrl' };
     const NUM_FIELDS = {
-        fSort: 'sortOrder', fSoftware: 'softwareMxn', fPrice: 'priceMxn',
+        fSort: 'sortOrder', fPrice: 'priceMxn',
         fRailway: 'railwayUsd', fRate: 'exchangeRate', fBucketGB: 'bucketGb', fBucketPrice: 'bucketUsdPerGb',
         fStoragePrice: 'storagePriceUsdPerGb',
-        fMargin: 'marginPct', fFee: 'feeMxn',
+        fMargin: 'marginPct',
         fStripePct: 'stripePct', fStripeFixed: 'stripeFixedMxn', fIva: 'stripeIvaPct',
     };
     const BOOL_FIELDS = { fActive: 'active' };
@@ -51,10 +51,7 @@
         const tc = p.exchangeRate || 0;
         const c = {};
         c.railwayMxn = railwayUsd * tc;
-        c.railwayMarginMxn = c.railwayMxn * p.marginPct / 100;
-        c.hostingMxn = c.railwayMxn + c.railwayMarginMxn + p.feeMxn;
-        c.autoPriceMxn = Math.round((p.softwareMxn + c.hostingMxn) * 100) / 100; // exacto, sin redondeos
-        c.priceMxn = p.priceMode === 'manual' ? p.priceMxn : c.autoPriceMxn;
+        c.priceMxn = p.priceMxn || 0; // lo escribes tú; incluye p.railwayUsd de Railway
         c.storageChargeMxn = p.bucketGb * p.storagePriceUsdPerGb * tc;
         c.bucketCostMxn = p.bucketGb * p.bucketUsdPerGb * tc;
         c.chargeMxn = c.priceMxn + c.storageChargeMxn;
@@ -65,8 +62,27 @@
         return c;
     }
 
+    // Precio mínimo para no perder en un mes con el consumo incluido.
+    // Igual que BreakEvenMXN() en models/vertical_plan.go.
+    function breakEven(p) {
+        const tc = p.exchangeRate || 0;
+        const iva = 1 + p.stripeIvaPct / 100;
+        const storage = p.bucketGb * p.storagePriceUsdPerGb * tc;
+        const costs = p.railwayUsd * tc + p.bucketGb * p.bucketUsdPerGb * tc + p.stripeFixedMxn * iva;
+        const keep = 1 - p.stripePct / 100 * iva;
+        return keep > 0 ? Math.max(0, costs / keep - storage) : 0;
+    }
+
+    // Planes de la versión anterior (precio automático): se quedan con el
+    // precio que ya tenían. El backend hace lo mismo al arrancar.
+    function legacyPrice(p) {
+        if (p.priceMode === 'manual' && p.priceMxn > 0) return p.priceMxn;
+        const railway = p.railwayUsd * p.exchangeRate;
+        return Math.round(((p.softwareMxn || 0) + railway * (1 + p.marginPct / 100) + (p.feeMxn || 0)) * 100) / 100;
+    }
+
     // ── "?" del desglose: de dónde sale cada número ─────
-    function renderHelp(p, c, manual) {
+    function renderHelp(p, c) {
         const tc = p.exchangeRate || 0;
         const step = (title, formula, result) =>
             `<li><b>${esc(title)}</b><span class="f">${formula}</span><span class="r">= ${result}</span></li>`;
@@ -76,10 +92,7 @@
         $('calcHelp').innerHTML = `
             <ol class="vpa-help-steps">
               ${step('Railway en pesos', `$${fmtNum(p.railwayUsd)} USD × $${fmtNum(tc)} de tipo de cambio`, fmt(c.railwayMxn))}
-              ${manual ? '' : step('Tu margen', `${fmt(c.railwayMxn)} × ${fmtNum(p.marginPct, 1)}%`, fmt(c.railwayMarginMxn))}
-              ${manual
-                ? step('Precio del plan', `el que escribiste; ya incluye los $${fmtNum(p.railwayUsd)} USD de Railway`, fmt(c.priceMxn))
-                : step('Precio del plan', `software ${fmt(p.softwareMxn)} + Railway ${fmt(c.railwayMxn)} + margen ${fmt(c.railwayMarginMxn)} + fee ${fmt(p.feeMxn)}`, fmt(c.priceMxn))}
+              ${step('Precio del plan', `el que escribiste; ya incluye los $${fmtNum(p.railwayUsd)} USD de Railway`, fmt(c.priceMxn))}
               ${step('Almacenamiento', `${fmtNum(p.bucketGb, 2)} GB × $${fmtNum(p.storagePriceUsdPerGb, 3)} USD × $${fmtNum(tc)}`, fmt(c.storageChargeMxn))}
               ${step('El cliente paga', `${fmt(c.priceMxn)} + ${fmt(c.storageChargeMxn)}`, fmt(c.chargeMxn))}
               ${step('Comisión de Stripe', `(${fmt(c.chargeMxn)} × ${fmtNum(p.stripePct)}% + ${fmt(p.stripeFixedMxn)}) × ${fmtNum(1 + p.stripeIvaPct / 100, 2)} de IVA`, fmt(c.stripeMxn))}
@@ -331,6 +344,8 @@
 
     function select(plan) {
         current = { ...plan };
+        current.priceMxn = legacyPrice(current);
+        current.priceMode = 'manual';
         disarmDelete();
         $('emptyState').hidden = true;
         $('editor').hidden = false;
@@ -382,23 +397,20 @@
     function render() {
         const p = current;
         const c = calc(p);
-        const manual = p.priceMode === 'manual';
-
-        document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === p.priceMode));
-        $('manualField').hidden = !manual;
-        $('softwareField').hidden = manual; // en manual solo cuenta el precio que escribes
-        $('feeHint').textContent = manual ? 'Solo en automático; en manual ya va en tu precio.' : 'MXN al mes, va en el precio.';
-        $('priceResult').textContent = fmtPrice(c.priceMxn);
-        $('priceResultLbl').innerHTML = manual
-            ? `Precio en el index<small>incluye $${esc(fmtNum(p.railwayUsd))} USD de Railway al mes</small>`
-            : `Precio en el index<small>software + $${esc(fmtNum(p.railwayUsd))} USD de Railway con margen y fee</small>`;
+        const min = breakEven(p);
+        $('priceHint').textContent = `Se ve en el index. Incluye $${fmtNum(p.railwayUsd)} USD de Railway al mes; lo que pase se cobra solo, con tu margen.`;
+        $('breakEven').textContent = fmt(min);
+        $('breakEvenBox').classList.toggle('is-low', c.priceMxn > 0 && c.priceMxn < min);
+        $('breakEvenLbl').innerHTML = c.priceMxn > 0 && c.priceMxn < min
+            ? 'Mínimo para no perder<small>tu precio no alcanza a cubrir los costos</small>'
+            : 'Mínimo para no perder<small>cubre Railway, bucket y Stripe</small>';
 
         // Almacenamiento: lo que cobras por GB y lo que ganas
         const tc = p.exchangeRate || 0;
         const perGbMxn = p.storagePriceUsdPerGb * tc;
         const perGbGain = (p.storagePriceUsdPerGb - p.bucketUsdPerGb) * tc;
         $('storageHint').textContent = `$${perGbMxn.toFixed(2)} MXN por GB al mes; te quedan $${perGbGain.toFixed(2)} por GB.`;
-        $('marginHint').textContent = `Sobre el hosting: +${fmt(c.railwayMarginMxn)} al mes.`;
+        $('marginHint').textContent = `Solo cuando el cliente pasa los $${fmtNum(p.railwayUsd)} USD incluidos. Por cada USD extra paga ${fmt(tc * (1 + p.marginPct / 100))}; Stripe se lleva ~4%, así que con 5% o más no pierdes.`;
 
         // Indicadores
         $('statPrice').textContent = fmt(c.chargeMxn);
@@ -414,14 +426,7 @@
         const row = (label, sub, value, cls = '') =>
             rows.push(`<tr class="${cls}"><td>${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</td><td class="num">${value}</td></tr>`);
 
-        // Cómo se arma el precio, en una línea
-        let priceSub = `precio manual, incluye $${fmtNum(p.railwayUsd)} USD de Railway`;
-        if (!manual) {
-            const parts = [`software ${fmtPrice(p.softwareMxn)}`, `Railway ${fmtPrice(c.railwayMxn)}`];
-            if (c.railwayMarginMxn) parts.push(`margen ${fmtPrice(c.railwayMarginMxn)}`);
-            if (p.feeMxn) parts.push(`fee ${fmtPrice(p.feeMxn)}`);
-            priceSub = parts.join(' + ');
-        }
+        const priceSub = `incluye $${fmtNum(p.railwayUsd)} USD de Railway`;
 
         group('El cliente paga');
         row('Plan', priceSub, fmt(c.priceMxn));
@@ -435,7 +440,7 @@
 
         row('Te queda', `${fmtPct(c.netPct)} de lo que paga el cliente`, fmt(c.netMxn), `total net ${c.netMxn < 0 ? 'neg' : ''}`);
         $('breakdownBody').innerHTML = rows.join('');
-        renderHelp(p, c, manual);
+        renderHelp(p, c);
 
         // Escenarios
         const list = [...new Set([p.railwayUsd, ...SCENARIOS_USD.filter((u) => u > p.railwayUsd)])].sort((a, b) => a - b).slice(0, 4);
@@ -548,20 +553,6 @@
             if (!id) return;
             const p = plans.find((x) => x.id === id);
             if (p) select(p);
-        });
-
-        document.querySelectorAll('#modeSeg button').forEach((b) => {
-            b.addEventListener('click', () => {
-                if (!current) return;
-                readForm();
-                current.priceMode = b.dataset.mode;
-                // Al pasar a manual, arranca con el precio automático actual.
-                if (current.priceMode === 'manual' && !current.priceMxn) {
-                    current.priceMxn = calc({ ...current, priceMode: 'auto' }).autoPriceMxn;
-                    $('fPrice').value = current.priceMxn;
-                }
-                render();
-            });
         });
 
         $('newPlanBtn').addEventListener('click', () => {

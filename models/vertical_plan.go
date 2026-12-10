@@ -18,8 +18,11 @@ import (
 
 // VerticalPlan — plan de Attomos para un giro (ópticas, dentales, ...).
 //
-// PriceMode "auto":   precio = software + hosting (Railway × (1+margen) + fee)
-// PriceMode "manual": precio = PriceMXN tal cual
+// El precio del plan (PriceMXN) lo escribe el admin e incluye RailwayUSD de
+// hosting al mes. Lo que el cliente gaste de más se cobra aparte cada mes con
+// MarginPct (UsageExtras). PriceMode "auto", SoftwareMXN y FeeMXN quedan de
+// la versión anterior; los planes viejos se pasan a precio fijo al arrancar
+// (FixPriceMode).
 //
 // El almacenamiento se cobra aparte, por GB usado (StoragePriceUSDPerGB).
 type VerticalPlan struct {
@@ -226,6 +229,31 @@ func (p VerticalPlan) UsageExtras(railwayUSD, bucketGB float64) UsageExtras {
 	return e
 }
 
+// FixPriceMode pasa un plan del cálculo automático anterior a precio fijo,
+// con el mismo precio que ya tenía. Regresa true si cambió.
+func (p *VerticalPlan) FixPriceMode() bool {
+	if p.PriceMode == "manual" && p.PriceMXN > 0 {
+		return false
+	}
+	p.PriceMXN = p.Calc().PriceMXN
+	p.PriceMode = "manual"
+	return true
+}
+
+// BreakEvenMXN — precio mínimo del plan para no perder en un mes con el
+// consumo incluido: cubre Railway, el bucket y la comisión de Stripe.
+func (p VerticalPlan) BreakEvenMXN() float64 {
+	tc := p.ExchangeRate
+	iva := 1 + p.StripeIVAPct/100
+	storage := p.BucketGB * p.StoragePriceUSDPerGB * tc
+	costs := p.RailwayUSD*tc + p.BucketGB*p.BucketUSDPerGB*tc + p.StripeFixedMXN*iva
+	keep := 1 - p.StripePct/100*iva
+	if keep <= 0 {
+		return 0
+	}
+	return roundCents(math.Max(0, costs/keep-storage))
+}
+
 func roundCents(v float64) float64 { return math.Round(v*100) / 100 }
 
 // ── Textos del plan de ópticas ──────────────────────────
@@ -316,16 +344,15 @@ func DefaultOpticaPlan() VerticalPlan {
 		Features:             OpticaFeatures,
 		Badge:                "Nuevo",
 		Active:               true,
-		PriceMode:            "auto",
-		SoftwareMXN:          300,
+		PriceMode:            "manual",
+		PriceMXN:             325,
 		RoundTo9:             false,
 		RailwayUSD:           5,
 		BucketGB:             1,
 		BucketUSDPerGB:       0.015,
 		StoragePriceUSDPerGB: 0.02,
 		ExchangeRate:         20,
-		MarginPct:            40,
-		FeeMXN:               40,
+		MarginPct:            10,
 		StripePct:            3.6,
 		StripeFixedMXN:       3,
 		StripeIVAPct:         16,

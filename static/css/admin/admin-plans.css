@@ -459,3 +459,6 @@
   .vpa-actions-right { width: 100%; }
   .vpa-actions-right .btn { flex: 1; justify-content: center; }
 }
+/* Precio por debajo del mínimo para no perder */
+.vpa-price-result.is-low { background: #fef2f2; border-color: #fecaca; }
+.vpa-price-result.is-low strong { color: #dc2626; }
