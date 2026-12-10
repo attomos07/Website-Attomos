@@ -465,11 +465,19 @@ function handleRegisterSuccess(data) {
         business_size: data.user?.businessSize || 'unknown'
     });
 
-    const redirectUrl = data.redirect || '/dashboard';
+    const redirectUrl = takeNextCheckout() || data.redirect || '/dashboard';
 
     setTimeout(() => {
         window.location.href = redirectUrl;
     }, 1500);
+}
+
+// Después de registrarse o iniciar sesión, regresa al pago del plan que eligió
+// en el index ("Empezar ahora"). Solo se aceptan ligas a /checkout.
+function takeNextCheckout() {
+    let next = new URLSearchParams(window.location.search).get('next') || '';
+    try { next = next || sessionStorage.getItem('attomosNext') || ''; sessionStorage.removeItem('attomosNext'); } catch (_) {}
+    return /^\/checkout\?plan=[\w-]+(&billing=\w+)?$/.test(next) ? next : '';
 }
 
 function handleRegisterError(message) {

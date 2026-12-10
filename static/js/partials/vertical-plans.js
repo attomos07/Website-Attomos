@@ -89,7 +89,10 @@
             const checkoutUrl = link.dataset.checkout;
             link.classList.add('is-loading');
             const logged = await hasSession();
-            window.location.href = logged ? checkoutUrl : link.getAttribute('href');
+            if (logged) { window.location.href = checkoutUrl; return; }
+            // Sin sesión: al terminar el registro (o login, o Google) vuelve a este pago
+            try { sessionStorage.setItem('attomosNext', checkoutUrl); } catch (_) {}
+            window.location.href = `/register?next=${encodeURIComponent(checkoutUrl)}`;
         });
     });
 

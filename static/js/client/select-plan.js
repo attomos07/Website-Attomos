@@ -9,6 +9,17 @@ let plansData = null;
 // INICIALIZACIÓN
 // ============================================
 
+// Venía de "Empezar ahora" en un plan por giro del index (p. ej. entró con
+// Google): se manda directo al pago de ese plan.
+(function () {
+    try {
+        const next = sessionStorage.getItem('attomosNext') || '';
+        if (!next) return;
+        sessionStorage.removeItem('attomosNext');
+        if (/^\/checkout\?plan=[\w-]+(&billing=\w+)?$/.test(next)) window.location.replace(next);
+    } catch (_) {}
+})();
+
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 Select Plan JS cargado correctamente');
     
