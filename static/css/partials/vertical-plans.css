@@ -381,7 +381,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 7%;
+  padding: 4%;
   border-radius: 36px;
   overflow: hidden;
   background:
@@ -392,24 +392,37 @@
   box-shadow: var(--at-shadow, 0 10px 30px rgba(0, 0, 0, 0.06));
 }
 
-/* Monitor tipo iMac */
+/* Laptop (MacBook Pro): la imagen va encima y tiene la pantalla
+   transparente; el contenido (mockup o video) va detrás, en el hueco.
+   Imagen: 1513 × 946 px. Pantalla: x 185, y 47, 1144 × 658 px. */
 .vp-monitor {
+  position: relative;
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  aspect-ratio: 1513 / 946;
+  filter: drop-shadow(0 26px 34px rgba(15, 23, 42, 0.22));
 }
 
 .vp-screen {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  padding: 1.6%;
-  border-radius: 14px;
-  background: #1d1d1f;
-  box-shadow: 0 30px 60px -24px rgba(15, 23, 42, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  position: absolute;
+  /* 0.15 % de más por lado para que el borde quede bajo el marco */
+  left: 12.077%;
+  top: 4.818%;
+  width: 75.911%;
+  height: 69.856%;
+  background: #000;
   container-type: inline-size;
   overflow: hidden;
+  z-index: 0;
+}
+
+.vp-laptop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none; /* deja usar el video de la pantalla */
+  user-select: none;
 }
 
 /* Video de YouTube dentro de la pantalla */
@@ -417,7 +430,7 @@
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
+  border-radius: 0;
   overflow: hidden;
   background: #000;
 }
@@ -436,25 +449,8 @@
   height: 100%;
   object-fit: cover;
   object-position: top left;
-  border-radius: 6px;
+  border-radius: 0;
   background: #fff;
-}
-
-.vp-neck {
-  width: 16%;
-  height: 0;
-  padding-bottom: 9%;
-  background: linear-gradient(180deg, #c7c7cc, #e5e5ea);
-  clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
-}
-
-.vp-base {
-  width: 30%;
-  height: 0;
-  padding-bottom: 1.6%;
-  border-radius: 0 0 8px 8px;
-  background: #d1d1d6;
-  box-shadow: 0 10px 18px -8px rgba(15, 23, 42, 0.35);
 }
 
 /* ── App dentro de la pantalla ───────────────────────────────
@@ -465,7 +461,7 @@
   display: flex;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
+  border-radius: 0;
   overflow: hidden;
   background: #fff;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
@@ -796,7 +792,7 @@
   }
 
   .vp-preview {
-    padding: 6%;
+    padding: 3%;
   }
 }
 

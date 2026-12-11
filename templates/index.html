@@ -16,7 +16,7 @@
 <link href="/static/css/partials/navbar.css?v=10" rel="stylesheet"/>
 <link href="/static/css/partials/footer.css?v=3" rel="stylesheet"/>
 <link href="/static/css/index.css?v=2" rel="stylesheet"/>
-<link href="/static/css/partials/vertical-plans.css?v=2" rel="stylesheet"/>
+<link href="/static/css/partials/vertical-plans.css?v=3" rel="stylesheet"/>
     <!-- Wistia Player -->
     <script src="https://fast.wistia.com/player.js" async></script>
     <script src="https://fast.wistia.com/embed/71omn60ej6.js" async type="module"></script>
@@ -313,8 +313,8 @@
                 <div class="vp-screen">
                     <div class="vp-video" data-video-id="{{$p.videoId}}" data-title="{{$p.name}}"></div>
                 </div>
-                <div class="vp-neck"></div>
-                <div class="vp-base"></div>
+                <!-- Laptop encima de la pantalla: el contenido se ve por el hueco -->
+                <img class="vp-laptop" src="/api/uploads/bucket?key=mockups/MacBookPro.webp" alt="" width="1513" height="946" loading="lazy" decoding="async">
             </div>
             {{else if or (eq $p.slug "optica") (eq $p.slug "opticas")}}
             {{template "partials/mockup-optica" $p}}
